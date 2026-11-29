@@ -1,0 +1,6 @@
+{
+  "name": "सूर्य पंचांग — वैदिक ज्योतिष एवं शुभ मुहूर्त",
+  "description": "सम्पूर्ण दिन के शुभ मुहूर्त, सूर्योदय-सूर्यास्त, चौघड़िया, होरा एवं शुद्ध वैदिक पंचांग विवरण हिंदी भाषा में।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
