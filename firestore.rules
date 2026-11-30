@@ -1,0 +1,234 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // 1. GLOBAL SAFETY NET (Default Deny Catch-All)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // 2. HARDENED GLOBAL PRIMITIVES
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // =========================================================================
+    // 3. VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // =========================================================================
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'displayName',
+          'languageMode',
+          'themeMode',
+          'schemaVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'displayName',
+          'languageMode',
+          'themeMode',
+          'schemaVersion',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() <= 80
+        && data.languageMode is string
+        && data.languageMode in ['hi', 'en', 'hinglish']
+        && data.themeMode is string
+        && data.themeMode in ['light', 'dark']
+        && data.schemaVersion is int
+        && data.schemaVersion == 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isBoundedMapList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isBoundedStringList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || (listVal[0] is string && listVal[0].size() <= 128));
+    }
+
+    function isValidUserVault(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'vaultVersion',
+          'deviceLabel',
+          'activeProfileId',
+          'preferences',
+          'profiles',
+          'partnerProfiles',
+          'sadhanaData',
+          'journalEntries',
+          'dashaReflections',
+          'customVrats',
+          'babyNameShortlist',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'vaultVersion',
+          'deviceLabel',
+          'activeProfileId',
+          'preferences',
+          'profiles',
+          'partnerProfiles',
+          'sadhanaData',
+          'journalEntries',
+          'dashaReflections',
+          'customVrats',
+          'babyNameShortlist',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.vaultVersion is int
+        && data.vaultVersion == 1
+        && data.deviceLabel is string
+        && data.deviceLabel.size() >= 1
+        && data.deviceLabel.size() <= 80
+        && data.activeProfileId is string
+        && data.activeProfileId.size() <= 128
+        && data.preferences is map
+        && data.preferences.keys().size() <= 20
+        && isBoundedMapList(data.profiles, 25)
+        && isBoundedMapList(data.partnerProfiles, 25)
+        && data.sadhanaData is map
+        && data.sadhanaData.keys().size() <= 20
+        && isBoundedMapList(data.journalEntries, 100)
+        && isBoundedMapList(data.dashaReflections, 100)
+        && isBoundedMapList(data.customVrats, 50)
+        && isBoundedStringList(data.babyNameShortlist, 60)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 4. COLLECTION RULES: /users/{userId}
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update Preferences & Display Label
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName',
+            'languageMode',
+            'themeMode',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      // =======================================================================
+      // 5. SUBCOLLECTION RULES: /users/{userId}/vaults/{vaultId}
+      //    Master Gate verifies parent /users/{userId} exists & matches owner.
+      // =======================================================================
+      match /vaults/{vaultId} {
+        function parentOwnedByUser() {
+          return exists(/databases/$(database)/documents/users/$(userId))
+            && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+        }
+
+        allow get: if isValidId(userId)
+          && isValidId(vaultId)
+          && isOwner(userId)
+          && parentOwnedByUser();
+
+        allow list: if false;
+
+        allow create: if isValidId(userId)
+          && isValidId(vaultId)
+          && isOwner(userId)
+          && isValidUserVault(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentOwnedByUser();
+
+        allow update: if isValidId(userId)
+          && isValidId(vaultId)
+          && isOwner(userId)
+          && isValidUserVault(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && parentOwnedByUser()
+          && (
+            // Action: Sync Full Vault State
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'deviceLabel',
+              'activeProfileId',
+              'preferences',
+              'profiles',
+              'partnerProfiles',
+              'sadhanaData',
+              'journalEntries',
+              'dashaReflections',
+              'customVrats',
+              'babyNameShortlist',
+              'updatedAt'
+            ])
+          );
+
+        allow delete: if isValidId(userId)
+          && isValidId(vaultId)
+          && isOwner(userId)
+          && parentOwnedByUser();
+      }
+    }
+  }
+}

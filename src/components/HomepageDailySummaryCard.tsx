@@ -1,16 +1,18 @@
 import React from 'react';
-import { ArrowRight, BookOpen, Clock, Compass, Sun } from 'lucide-react';
+import { ArrowRight, BookOpen, Clock, Compass, Share2, Sun } from 'lucide-react';
 import {
   PanchangData,
   QualityLevel,
   formatTimeShortHi,
 } from '../lib/vedicPanchang';
+import { ShareCardMode } from '../lib/visualShareCard';
 import { WorkspaceTabId } from './VedicGlossaryModal';
 
 interface HomepageDailySummaryCardProps {
   panchang: PanchangData;
   onNavigate: (tab: WorkspaceTabId, sectionId?: string) => void;
   onOpenGlossary: () => void;
+  onOpenShareCard?: (mode: ShareCardMode) => void;
 }
 
 function getQualityTextColor(quality: QualityLevel): string {
@@ -23,6 +25,7 @@ export const HomepageDailySummaryCard: React.FC<HomepageDailySummaryCardProps> =
   panchang,
   onNavigate,
   onOpenGlossary,
+  onOpenShareCard,
 }) => {
   const tithiLimb = panchang.limbs[0];
   const nakshatraLimb = panchang.limbs[2];
@@ -198,6 +201,17 @@ export const HomepageDailySummaryCard: React.FC<HomepageDailySummaryCardProps> =
             <BookOpen className="w-3.5 h-3.5 text-[#645B50]" aria-hidden="true" />
             <span>पंचांग समझें</span>
           </button>
+
+          {onOpenShareCard && (
+            <button
+              type="button"
+              onClick={() => onOpenShareCard('panchang')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>कार्ड साझा करें</span>
+            </button>
+          )}
         </div>
       </div>
     </section>

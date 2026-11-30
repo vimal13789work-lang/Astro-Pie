@@ -1,0 +1,55 @@
+{
+  "id": "/",
+  "name": "सूर्य पंचांग — वैदिक ज्योतिष एवं शुभ मुहूर्त",
+  "short_name": "सूर्य पंचांग",
+  "description": "सम्पूर्ण दिन के शुभ मुहूर्त, सूर्योदय-सूर्यास्त, चौघड़िया, होरा, जन्म कुंडली, विंशोत्तरी दशा एवं पूजा-पाठ संग्रह।",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "lang": "hi",
+  "dir": "ltr",
+  "background_color": "#FAF8F4",
+  "theme_color": "#B83B1D",
+  "categories": ["lifestyle", "books", "utilities"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "आज का पंचांग व मुहूर्त",
+      "short_name": "पंचांग",
+      "url": "/panchang/summary",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "जन्म कुंडली व दशा",
+      "short_name": "कुंडली",
+      "url": "/kundali/dasha",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "आरती, चालीसा व पूजा-पाठ",
+      "short_name": "पूजा-पाठ",
+      "url": "/pooja/aarti",
+      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

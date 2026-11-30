@@ -2,17 +2,25 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Bell,
+  CalendarPlus,
+  Check,
   CheckCircle2,
   Compass,
+  Download,
   Info,
   Orbit,
 } from 'lucide-react';
 import {
   KundaliPlanetPosition,
-  PlanetKey,
   RASHI_NAMES_HI,
 } from '../lib/vedicKundali';
 import { HINDI_MONTHS_GREGORIAN } from '../lib/vedicPanchang';
+import { scanUpcomingAstroAlerts } from '../lib/astroAlerts';
+import {
+  GocharIcsShiftItem,
+  buildGocharTransitionsIcsContent,
+  downloadIcsFile,
+} from '../lib/icsExporter';
 import { useUserProfile } from '../context/UserProfileContext';
 import { GocharYearlyHeatmap } from './GocharYearlyHeatmap';
 import { VedicSectionDeepAnalysis } from './VedicSectionDeepAnalysis';
@@ -200,10 +208,12 @@ interface GocharTransitTimelineSectionProps {
 export const GocharTransitTimelineSection: React.FC<GocharTransitTimelineSectionProps> = ({
   onOpenAstroAlerts,
 }) => {
-  const { kundali, transitKundali, selectedDate, birthCity } = useUserProfile();
+  const { profile, kundali, transitKundali, dasha, selectedDate, birthCity } =
+    useUserProfile();
   const [refMode, setRefMode] = useState<GocharReferenceMode>('lagna');
   const [selectedPlanetKey, setSelectedPlanetKey] =
     useState<MajorTransitKey>('jupiter');
+  const [exportedKey, setExportedKey] = useState<string | null>(null);
 
   const natalMoonRashiIdx =
     kundali.planets.find((p) => p.key === 'moon')?.rashiIndex ?? 0;
@@ -261,6 +271,85 @@ export const GocharTransitTimelineSection: React.FC<GocharTransitTimelineSection
 
   const refDateHi = `${selectedDate.getDate()} ${HINDI_MONTHS_GREGORIAN[selectedDate.getMonth()]} ${selectedDate.getFullYear()}`;
 
+  // Accurate upcoming Gochar transition dates via astronomical scan, merged with timeline fallback estimates
+  const gocharIcsShifts = useMemo<GocharIcsShiftItem[]>(() => {
+    const scan = scanUpcomingAstroAlerts({
+      kundali,
+      dasha,
+      city: birthCity,
+      referenceDate: selectedDate,
+      includeGochar: true,
+      gocharScope: 'all',
+      gocharRefMode: refMode,
+      includeDasha: false,
+      dashaDepth: 'maha-antar',
+      leadDays: 7,
+    });
+
+    const byKey = new Map<string, GocharIcsShiftItem>();
+    for (const alert of scan.gocharAlerts) {
+      byKey.set(alert.planetKey, {
+        planetKey: alert.planetKey,
+        planetNameHi: alert.planetNameHi,
+        fromRashiHi: alert.fromLabelHi,
+        toRashiHi: alert.toLabelHi,
+        estimatedDate: alert.eventDate,
+        houseDomainHi: alert.houseDomainHi || alert.subtitleHi,
+        impactHi: `${alert.summaryHi} ${alert.guidanceHi}`.trim(),
+      });
+    }
+
+    for (const item of transitItems) {
+      if (byKey.has(item.key)) continue;
+      const remainingFraction = Math.max(0.02, (30 - item.planet.degreeInRashi) / 30);
+      const estDays = Math.max(
+        1,
+        Math.round(remainingFraction * AVG_DAYS_PER_SIGN[item.key])
+      );
+      const estDate = new Date(
+        selectedDate.getFullYear(),
+        selectedDate.getMonth(),
+        selectedDate.getDate() + estDays
+      );
+      byKey.set(item.key, {
+        planetKey: item.key,
+        planetNameHi: item.planet.nameHi,
+        fromRashiHi: item.planet.rashiNameHi,
+        toRashiHi: item.nextRashiNameHi,
+        estimatedDate: estDate,
+        houseDomainHi: item.houseDomainHi,
+        impactHi: item.impactHi,
+      });
+    }
+
+    return Array.from(byKey.values()).sort(
+      (a, b) => a.estimatedDate.getTime() - b.estimatedDate.getTime()
+    );
+  }, [kundali, dasha, birthCity, selectedDate, refMode, transitItems]);
+
+  const handleExportAllGocharIcs = () => {
+    if (gocharIcsShifts.length === 0) return;
+    const ics = buildGocharTransitionsIcsContent(
+      gocharIcsShifts,
+      profile.name.trim() || undefined
+    );
+    downloadIcsFile(ics, 'surya-panchang-gochar-transits.ics');
+    setExportedKey('bulk');
+    window.setTimeout(() => setExportedKey(null), 2400);
+  };
+
+  const handleExportSingleGocharIcs = (planetKey: string) => {
+    const target = gocharIcsShifts.find((s) => s.planetKey === planetKey);
+    if (!target) return;
+    const ics = buildGocharTransitionsIcsContent(
+      [target],
+      profile.name.trim() || undefined
+    );
+    downloadIcsFile(ics, `surya-panchang-gochar-${planetKey}.ics`);
+    setExportedKey(planetKey);
+    window.setTimeout(() => setExportedKey(null), 2200);
+  };
+
   return (
     <section
       id="gochar-timeline"
@@ -284,8 +373,26 @@ export const GocharTransitTimelineSection: React.FC<GocharTransitTimelineSection
           </p>
         </div>
 
-        {/* Reference Frame Switcher (Lagna vs Chandra Rashi) + Alert Shortcut */}
+        {/* Reference Frame Switcher (Lagna vs Chandra Rashi) + Calendar Export + Alert Shortcut */}
         <div className="flex flex-wrap items-center gap-2.5 self-start shrink-0">
+          <button
+            type="button"
+            onClick={handleExportAllGocharIcs}
+            title="सभी आगामी ग्रह गोचर राशि परिवर्तन तिथियों को कैलेंडर (.ics) में जोड़ें"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {exportedKey === 'bulk' ? (
+              <>
+                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>गोचर .ics डाउनलोड हुआ</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>गोचर कैलेंडर (.ics)</span>
+              </>
+            )}
+          </button>
           {onOpenAstroAlerts && (
             <button
               type="button"
@@ -497,6 +604,29 @@ export const GocharTransitTimelineSection: React.FC<GocharTransitTimelineSection
               <p className="mt-2 text-sm text-[#1C1814] leading-relaxed">
                 {selectedItem.impactHi}
               </p>
+
+              <div className="mt-4 pt-3 border-t border-[#E4DDD1] flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#645B50]">
+                  अगले राशि प्रवेश का स्मरण सहेजें
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleExportSingleGocharIcs(selectedItem.key)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  {exportedKey === selectedItem.key ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#1B6B46] shrink-0" aria-hidden="true" />
+                      <span className="text-[#1B6B46]">.ics सहेजा गया</span>
+                    </>
+                  ) : (
+                    <>
+                      <CalendarPlus className="w-3.5 h-3.5 text-[#B83B1D] shrink-0" aria-hidden="true" />
+                      <span>{selectedItem.planet.nameHi} गोचर (.ics)</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 

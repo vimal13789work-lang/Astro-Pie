@@ -31,6 +31,7 @@ import {
 } from '../lib/offlineContentGenerators';
 import { PlanetaryAspectVisualizer } from './PlanetaryAspectVisualizer';
 import { PitraDoshAnalysisSection } from './PitraDoshAnalysisSection';
+import { JanamPatrikaExportModal } from './JanamPatrikaExportModal';
 import { useUserProfile } from '../context/UserProfileContext';
 import { useAppSettings } from '../context/AppSettingsContext';
 
@@ -112,15 +113,24 @@ export const KundaliAnalysisSection: React.FC<KundaliAnalysisSectionProps> = ({
   kundali: kundaliProp,
   onOpenRemediesDashboard,
 }) => {
-  const { kundali: contextKundali } = useUserProfile();
+  const {
+    kundali: contextKundali,
+    profile,
+    doshReport,
+    yogasReport,
+    dasha,
+    ashtakavargaReport,
+  } = useUserProfile();
   const { isOnline, refreshCacheStats, trackUsageEvent, onOpenSettings } =
     useAppSettings();
   const kundali = kundaliProp ?? contextKundali;
+  const isContextKundali = !kundaliProp || kundaliProp === contextKundali;
 
   const [chartStyle, setChartStyle] = useState<'north' | 'south'>('north');
   const [chartDivision, setChartDivision] = useState<'D1' | 'D9'>('D1');
   const [activeSubTab, setActiveSubTab] = useState<'chart' | 'planets' | 'aspects' | 'yogas' | 'reading'>('chart');
   const [selectedHouseNum, setSelectedHouseNum] = useState<number>(1);
+  const [isPatrikaModalOpen, setIsPatrikaModalOpen] = useState(false);
 
   // Offline-first personalized reading state (persisted permanently on local machine)
   const [reading, setReading] = useState<OfflineKundaliReading | null>(null);
@@ -361,14 +371,11 @@ export const KundaliAnalysisSection: React.FC<KundaliAnalysisSectionProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={exportingFormat !== null}
-              onClick={() => void handleDownloadKundali('pdf')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] disabled:opacity-60 text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => setIsPatrikaModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {exportingFormat === 'pdf' ? 'PDF बन रही है…' : 'कुंडली डाउनलोड (PDF)'}
-              </span>
+              <span>संपूर्ण जन्म पत्रिका (PDF)</span>
             </button>
 
             <button
@@ -1272,6 +1279,18 @@ export const KundaliAnalysisSection: React.FC<KundaliAnalysisSectionProps> = ({
       />
 
       <VedicSectionDeepAnalysis sectionId="lagna-main" variant="embedded" />
+
+      <JanamPatrikaExportModal
+        isOpen={isPatrikaModalOpen}
+        onClose={() => setIsPatrikaModalOpen(false)}
+        kundali={kundali}
+        initialChartStyle={chartStyle}
+        gotra={isContextKundali ? profile.gotra : undefined}
+        doshReport={isContextKundali ? doshReport : undefined}
+        yogasReport={isContextKundali ? yogasReport : undefined}
+        dasha={isContextKundali ? dasha : undefined}
+        ashtakavarga={isContextKundali ? ashtakavargaReport : undefined}
+      />
     </section>
   );
 };

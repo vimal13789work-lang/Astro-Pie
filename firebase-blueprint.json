@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Owner-private account preferences document for Surya Panchang cross-device sync (contains zero PII such as email or phone).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning user."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Non-PII display label or first name shown in sync status."
+        },
+        "languageMode": {
+          "type": "string",
+          "enum": ["hi", "en", "hinglish"],
+          "description": "Active UI language preference."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "description": "Active visual theme preference."
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Blueprint schema version integer (1)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account record was initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "displayName",
+        "languageMode",
+        "themeMode",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserVault": {
+      "title": "UserVault",
+      "description": "Owner-private cross-device backup vault containing native Maps and bounded Lists of birth profiles, preferences, sadhana progress, journal entries, and custom vrat reminders.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the owning user (immutable)."
+        },
+        "vaultVersion": {
+          "type": "number",
+          "description": "Vault data format version integer (1)."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short label of the browser/device that last pushed this vault."
+        },
+        "activeProfileId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "Currently selected family Kundali profile ID."
+        },
+        "preferences": {
+          "type": "object",
+          "description": "Native map of app settings, theme, language, selected city, notification prefs, homepage blocks, and astrology prefs."
+        },
+        "profiles": {
+          "type": "array",
+          "description": "Bounded list (max 25) of saved family birth profiles."
+        },
+        "partnerProfiles": {
+          "type": "array",
+          "description": "Bounded list (max 25) of saved partner compatibility profiles."
+        },
+        "sadhanaData": {
+          "type": "object",
+          "description": "Native map of Sadhana streaks, bhakti favorites, sankalp gotra, and checked remedies."
+        },
+        "journalEntries": {
+          "type": "array",
+          "description": "Bounded list (max 100) of personal Vedic journal entries."
+        },
+        "dashaReflections": {
+          "type": "array",
+          "description": "Bounded list (max 100) of Dasha reflection entries."
+        },
+        "customVrats": {
+          "type": "array",
+          "description": "Bounded list (max 50) of custom Vrat and festival reminders."
+        },
+        "babyNameShortlist": {
+          "type": "array",
+          "description": "Bounded list (max 60) of shortlisted baby name IDs."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vault was first created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest sync write."
+        }
+      },
+      "required": [
+        "ownerId",
+        "vaultVersion",
+        "deviceLabel",
+        "activeProfileId",
+        "preferences",
+        "profiles",
+        "partnerProfiles",
+        "sadhanaData",
+        "journalEntries",
+        "dashaReflections",
+        "customVrats",
+        "babyNameShortlist",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Per-user private account anchor document for Surya Panchang sync. No list access; strictly owner-only."
+    },
+    "/users/{userId}/vaults/{vaultId}": {
+      "schema": {
+        "$ref": "#/entities/UserVault"
+      },
+      "description": "Owner-private synced vault subcollection (primarily vaultId='main') gated by parent UserAccount ownership."
+    }
+  }
+}

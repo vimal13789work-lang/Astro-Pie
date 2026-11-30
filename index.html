@@ -9,6 +9,13 @@
     <meta property="og:description" content="सम्पूर्ण दिन के शुभ मुहूर्त, सूर्योदय-सूर्यास्त, चौघड़िया, होरा एवं शुद्ध वैदिक पंचांग विवरण हिंदी भाषा में।" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#FAF8F4" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="सूर्य पंचांग" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/surya-icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,8 +23,18 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Tiro+Devanagari+Hindi:ital@0;1&display=swap"
       rel="stylesheet"
     />
+    <script>
+      try {
+        var rawTheme = localStorage.getItem('surya_panchang_theme_v1');
+        if (rawTheme === 'dark') {
+          document.documentElement.classList.add('dark');
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) themeMeta.setAttribute('content', '#14110E');
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-[#FAF8F4] text-[#1C1814] antialiased selection:bg-[#B83B1D]/15 selection:text-[#8E2A12]">
+  <body class="bg-[#FAF8F4] dark:bg-[#14110E] text-[#1C1814] dark:text-[#F4EFE6] antialiased selection:bg-[#B83B1D]/15 selection:text-[#8E2A12] dark:selection:bg-[#E2623D]/25 dark:selection:text-[#FAF8F4]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

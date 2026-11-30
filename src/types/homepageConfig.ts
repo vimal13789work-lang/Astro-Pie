@@ -12,13 +12,14 @@ export type HomepageBlockId =
   | 'vedic-festivals'
   | 'vedic-insights'
   | 'astronomy-fact'
-  | 'sadhana-tracker';
+  | 'sadhana-tracker'
+  | 'jyotish-qa';
 
 export type HomepageBlockCategoryHi =
   | 'पंचांग'
   | 'जन्म कुंडली'
   | 'पूजा-पाठ'
-  | 'Jyotish Gyan';
+  | 'ज्योतिष ज्ञान';
 
 export interface HomepageBlockMeta {
   id: HomepageBlockId;
@@ -42,18 +43,18 @@ export const HOMEPAGE_BLOCK_REGISTRY: HomepageBlockMeta[] = [
     categoryHi: 'पंचांग',
   },
   {
+    id: 'daily-rashifal',
+    titleHi: 'दैनिक राशिफल',
+    subtitleEn: 'Daily Rashifal',
+    descriptionHi: 'आपकी जन्म राशि (Moon Sign), चन्द्रबल एवं ताराबल पर आधारित आज का व्यक्तिगत राशिफल',
+    categoryHi: 'जन्म कुंडली',
+  },
+  {
     id: 'daily-mantra',
     titleHi: 'दैनिक वैदिक मंत्र',
     subtitleEn: 'Daily Mantra',
     descriptionHi: 'वार व नक्षत्र आधारित संस्कृत मंत्र, सरल हिंदी अर्थ और १०८ जप काउंटर',
     categoryHi: 'पूजा-पाठ',
-  },
-  {
-    id: 'chandra-gochar',
-    titleHi: 'चन्द्र गोचर स्थिति',
-    subtitleEn: 'Chandra Gochar',
-    descriptionHi: 'वर्तमान चन्द्र राशि, नक्षत्र पद और अगले राशि परिवर्तन का सजीव विवरण',
-    categoryHi: 'Jyotish Gyan',
   },
   {
     id: 'graha-hora',
@@ -63,18 +64,25 @@ export const HOMEPAGE_BLOCK_REGISTRY: HomepageBlockMeta[] = [
     categoryHi: 'पंचांग',
   },
   {
+    id: 'chandra-gochar',
+    titleHi: 'चन्द्र गोचर स्थिति',
+    subtitleEn: 'Chandra Gochar',
+    descriptionHi: 'वर्तमान चन्द्र राशि, नक्षत्र पद और अगले राशि परिवर्तन का सजीव विवरण',
+    categoryHi: 'ज्योतिष ज्ञान',
+  },
+  {
+    id: 'jyotish-qa',
+    titleHi: 'आचार्य ज्योतिष प्रश्नोत्तरी',
+    subtitleEn: 'Chart-Aware Jyotish Q&A',
+    descriptionHi: 'आपकी सक्रिय जन्म कुंडली, महादशा–अन्तर्दशा व गोचर के आधार पर सीधे प्रश्न पूछें',
+    categoryHi: 'जन्म कुंडली',
+  },
+  {
     id: 'daily-quick-guide',
     titleHi: 'आज का सरल पंचांग मार्गदर्शक',
     subtitleEn: 'Daily Quick Guide',
     descriptionHi: 'आज के शुभ–अशुभ समय और करने योग्य प्रमुख कार्यों का सरल हिंदी सारांश',
     categoryHi: 'पंचांग',
-  },
-  {
-    id: 'daily-rashifal',
-    titleHi: 'दैनिक राशिफल',
-    subtitleEn: 'Daily Rashifal',
-    descriptionHi: 'आपकी जन्म राशि (Moon Sign), चन्द्रबल एवं ताराबल पर आधारित आज का व्यक्तिगत राशिफल',
-    categoryHi: 'जन्म कुंडली',
   },
   {
     id: 'shubh-muhurat',
@@ -116,14 +124,14 @@ export const HOMEPAGE_BLOCK_REGISTRY: HomepageBlockMeta[] = [
     titleHi: 'दैनिक वैदिक अंतर्दृष्टि',
     subtitleEn: 'Vedic Insights',
     descriptionHi: 'तिथि, नक्षत्र और वार के आध्यात्मिक एवं व्यावहारिक सिद्धांतों का बोध',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
   },
   {
     id: 'astronomy-fact',
     titleHi: 'वैदिक खगोल तथ्य',
     subtitleEn: 'Astronomy Fact',
     descriptionHi: 'सूर्य सिद्धांत और निरयण खगोल विज्ञान पर आधारित रोचक दैनिक तथ्य',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
   },
   {
     id: 'sadhana-tracker',
@@ -143,22 +151,69 @@ export const HOMEPAGE_BLOCK_MAP: Record<HomepageBlockId, HomepageBlockMeta> =
     {} as Record<HomepageBlockId, HomepageBlockMeta>
   );
 
-/**
- * Default homepage configuration keeps all blocks disabled so users start with
- * a clean, empty canvas and explicitly configure their own custom homepage.
- */
-export const DEFAULT_HOMEPAGE_CONFIG: HomepageBlockConfigItem[] =
-  HOMEPAGE_BLOCK_REGISTRY.map((item) => ({
-    id: item.id,
-    enabled: false,
-  }));
-
 export const POPULAR_HOMEPAGE_PRESET_IDS: HomepageBlockId[] = [
   'daily-summary',
+  'graha-hora',
   'daily-rashifal',
   'daily-mantra',
-  'chandra-gochar',
-  'graha-hora',
+];
+
+export interface HomepageRolePreset {
+  id: string;
+  labelHi: string;
+  subtitleHi: string;
+  blockIds: HomepageBlockId[];
+}
+
+export const HOMEPAGE_ROLE_PRESETS: HomepageRolePreset[] = [
+  {
+    id: 'daily-panchang',
+    labelHi: 'दैनिक पंचांग',
+    subtitleHi: 'आज का पंचांग सार, लाइव होरा व मुहूर्त, दैनिक राशिफल और दैनिक मंत्र',
+    blockIds: [
+      'daily-summary',
+      'graha-hora',
+      'daily-rashifal',
+      'daily-mantra',
+    ],
+  },
+  {
+    id: 'jyotish-analyst',
+    labelHi: 'ज्योतिष विश्लेषक',
+    subtitleHi: 'दैनिक राशिफल, आचार्य ज्योतिष प्रश्नोत्तरी, चन्द्र गोचर और सूर्य मुहूर्त चक्र',
+    blockIds: [
+      'daily-summary',
+      'daily-rashifal',
+      'jyotish-qa',
+      'chandra-gochar',
+      'solar-dial',
+    ],
+  },
+  {
+    id: 'bhakti-sadhana',
+    labelHi: 'भक्ति व साधना',
+    subtitleHi: 'दैनिक वैदिक मंत्र, दैनिक अनुष्ठान, ३०-दिवसीय साधना प्रगति और आगामी पर्व',
+    blockIds: [
+      'daily-summary',
+      'daily-mantra',
+      'daily-rituals',
+      'sadhana-tracker',
+      'vedic-festivals',
+    ],
+  },
+];
+
+const DEFAULT_ENABLED_SET = new Set<HomepageBlockId>(POPULAR_HOMEPAGE_PRESET_IDS);
+
+/**
+ * Curated default homepage configuration so first-time visitors immediately see
+ * Today's Panchang Strip + Live Hora/Muhurat + Daily Rashifal + Daily Mantra.
+ */
+export const DEFAULT_HOMEPAGE_CONFIG: HomepageBlockConfigItem[] = [
+  ...POPULAR_HOMEPAGE_PRESET_IDS.map((id) => ({ id, enabled: true })),
+  ...HOMEPAGE_BLOCK_REGISTRY.filter((item) => !DEFAULT_ENABLED_SET.has(item.id)).map(
+    (item) => ({ id: item.id, enabled: false })
+  ),
 ];
 
 export function mergeHomepageConfig(

@@ -3,11 +3,17 @@ import {
   Calendar,
   Clock,
   Crosshair,
+  Globe,
   MapPin,
   RotateCcw,
   Search,
 } from 'lucide-react';
-import { CityLocation, INDIAN_CITIES } from '../data/indianCities';
+import {
+  CityLocation,
+  CityRegion,
+  INDIAN_CITIES,
+  matchesCityQuery,
+} from '../data/indianCities';
 import {
   PanchangData,
   formatCoordsHi,
@@ -52,6 +58,7 @@ export const DateTimePlaceSettingsSection: React.FC<
   onChangeCustomTimeMinute,
 }) => {
   const [cityQuery, setCityQuery] = useState('');
+  const [regionFilter, setRegionFilter] = useState<'all' | CityRegion>('all');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
   const [customLat, setCustomLat] = useState(String(selectedCity.lat));
@@ -62,16 +69,19 @@ export const DateTimePlaceSettingsSection: React.FC<
   const activeTimeMinute = customTimeMinute ?? liveMinute;
   const isCustomTime = customTimeMinute !== null;
 
+  const indiaCount = useMemo(
+    () => INDIAN_CITIES.filter((c) => c.region !== 'global').length,
+    []
+  );
+  const globalCount = INDIAN_CITIES.length - indiaCount;
+
   const filteredCities = useMemo(() => {
-    const q = cityQuery.trim().toLowerCase();
-    if (!q) return INDIAN_CITIES;
-    return INDIAN_CITIES.filter(
-      (c) =>
-        c.nameHi.toLowerCase().includes(q) ||
-        c.stateHi.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-    );
-  }, [cityQuery]);
+    return INDIAN_CITIES.filter((c) => {
+      if (regionFilter === 'india' && c.region === 'global') return false;
+      if (regionFilter === 'global' && c.region !== 'global') return false;
+      return matchesCityQuery(c, cityQuery);
+    });
+  }, [cityQuery, regionFilter]);
 
   const handleDateInputChange = (val: string) => {
     if (!val) return;
@@ -426,6 +436,37 @@ export const DateTimePlaceSettingsSection: React.FC<
           </form>
         )}
 
+        {/* Region Filter Tabs */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', labelHi: `सभी (${INDIAN_CITIES.length})` },
+              { id: 'india', labelHi: `भारत (${indiaCount})` },
+              { id: 'global', labelHi: `विश्व / NRI (${globalCount})` },
+            ] as const
+          ).map((tab) => {
+            const active = regionFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setRegionFilter(tab.id)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-[#1C1814] border-[#1C1814] text-[#FAF8F4] dark:bg-[#F4EFE6] dark:border-[#F4EFE6] dark:text-[#14110E]'
+                    : 'bg-[#FAF8F4] border-[#E4DDD1] text-[#645B50] hover:border-[#B83B1D] hover:text-[#1C1814]'
+                }`}
+              >
+                {tab.id === 'global' && (
+                  <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
+                )}
+                <span>{tab.labelHi}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* City Search Input */}
         <div className="relative">
           <Search
@@ -437,7 +478,7 @@ export const DateTimePlaceSettingsSection: React.FC<
             type="text"
             value={cityQuery}
             onChange={(e) => setCityQuery(e.target.value)}
-            placeholder="शहर या राज्य खोजें (जैसे: वाराणसी, उज्जैन, जयपुर, मुंबई, दिल्ली)..."
+            placeholder="हिंदी या English में शहर खोजें (वाराणसी, उज्जैन, Surat, London, New York, Dubai)..."
             className="w-full pl-10 pr-4 py-2.5 min-h-[40px] bg-[#FAF8F4] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-sm text-[#1C1814] placeholder:text-[#645B50]/70 outline-none"
           />
         </div>
@@ -446,6 +487,7 @@ export const DateTimePlaceSettingsSection: React.FC<
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 max-h-[260px] overflow-y-auto pr-1">
           {filteredCities.map((city) => {
             const isActive = city.id === selectedCity.id;
+            const tzStr = `UTC${city.tzOffset >= 0 ? '+' : ''}${city.tzOffset}`;
             return (
               <button
                 key={city.id}
@@ -470,6 +512,7 @@ export const DateTimePlaceSettingsSection: React.FC<
                   }`}
                 >
                   {city.stateHi}
+                  {city.region === 'global' ? ` · ${tzStr}` : ''}
                 </p>
               </button>
             );

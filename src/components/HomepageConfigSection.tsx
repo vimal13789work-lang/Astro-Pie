@@ -13,9 +13,9 @@ import {
 import { useAppSettings } from '../context/AppSettingsContext';
 import {
   HOMEPAGE_BLOCK_MAP,
+  HOMEPAGE_ROLE_PRESETS,
   HomepageBlockCategoryHi,
   HomepageBlockId,
-  POPULAR_HOMEPAGE_PRESET_IDS,
 } from '../types/homepageConfig';
 
 interface HomepageConfigSectionProps {
@@ -31,7 +31,7 @@ const FILTER_OPTIONS: { id: CategoryFilter; labelHi: string }[] = [
   { id: 'पंचांग', labelHi: 'पंचांग' },
   { id: 'जन्म कुंडली', labelHi: 'जन्म कुंडली' },
   { id: 'पूजा-पाठ', labelHi: 'पूजा-पाठ' },
-  { id: 'Jyotish Gyan', labelHi: 'Jyotish Gyan' },
+  { id: 'ज्योतिष ज्ञान', labelHi: 'ज्योतिष ज्ञान' },
 ];
 
 export const HomepageConfigSection: React.FC<HomepageConfigSectionProps> = ({
@@ -239,16 +239,20 @@ export const HomepageConfigSection: React.FC<HomepageConfigSectionProps> = ({
         {/* Quick Presets & Bulk Controls */}
         <div className="pt-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                applyHomepagePreset(POPULAR_HOMEPAGE_PRESET_IDS);
-                flashSavedNotice('सुझावित होमपेज सेट लागू हुआ');
-              }}
-              className="px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#FAF8F4] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded-md transition-colors cursor-pointer whitespace-nowrap"
-            >
-              सुझावित सेट (सार + राशिफल + मंत्र + चन्द्र + होरा)
-            </button>
+            {HOMEPAGE_ROLE_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  applyHomepagePreset(preset.blockIds);
+                  flashSavedNotice(`“${preset.labelHi}” प्रीसेट लागू हुआ`);
+                }}
+                title={preset.subtitleHi}
+                className="px-3 py-1.5 min-h-[36px] text-xs font-medium bg-[#FAF8F4] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {preset.labelHi}
+              </button>
+            ))}
             <button
               type="button"
               onClick={() => {

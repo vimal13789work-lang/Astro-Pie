@@ -34,12 +34,33 @@ import {
 } from '../components/DashboardSettingsPanel';
 
 export const STORAGE_USER_PROFILE_KEY = 'surya_panchang_kundali_v1';
+export const STORAGE_FAMILY_PROFILES_KEY = 'surya_panchang_family_profiles_v1';
+export const STORAGE_ACTIVE_FAMILY_ID_KEY = 'surya_panchang_active_family_id_v1';
 export const STORAGE_MILAN_COUPLE_KEY = 'surya_panchang_guna_milan_v1';
 export const STORAGE_ASTROLOGY_PREFS_KEY = 'surya_panchang_astrology_prefs_v1';
 export const STORAGE_PINNED_DASHA_REMEDIES_KEY =
   'surya_panchang_pinned_dasha_remedies_v1';
 export const STORAGE_REMEDIES_DONE_KEY =
   'surya_panchang_remedies_dashboard_done_v1';
+
+export type FamilyRelationHi =
+  | 'स्वयं'
+  | 'जीवनसाथी'
+  | 'संतान'
+  | 'माता'
+  | 'पिता'
+  | 'परिवारजन';
+
+export interface SavedFamilyProfile {
+  id: string;
+  name: string;
+  relationHi: FamilyRelationHi;
+  birthDateStr: string;
+  birthTimeStr: string;
+  cityId: string;
+  gotra?: string;
+  isDefault?: boolean;
+}
 
 function loadCompletedRemedyIds(): string[] {
   try {
@@ -140,6 +161,7 @@ export interface UserBirthProfile {
   birthDateStr: string; // YYYY-MM-DD
   birthTimeStr: string; // HH:MM
   cityId: string;
+  gotra?: string;
   isDefault?: boolean;
 }
 
@@ -161,6 +183,7 @@ const DEFAULT_USER_PROFILE: UserBirthProfile = {
   birthDateStr: '1995-08-15',
   birthTimeStr: '07:30',
   cityId: 'delhi',
+  gotra: '',
   isDefault: true,
 };
 
@@ -265,6 +288,7 @@ function loadInitialUserProfile(fallbackCityId: string): UserBirthProfile {
         INDIAN_CITIES.some((c) => c.id === parsed.cityId)
           ? parsed.cityId
           : fallbackCityId || DEFAULT_USER_PROFILE.cityId,
+      gotra: typeof parsed.gotra === 'string' ? parsed.gotra : '',
       isDefault: Boolean(parsed.isDefault),
     };
   } catch {
@@ -275,8 +299,79 @@ function loadInitialUserProfile(fallbackCityId: string): UserBirthProfile {
   }
 }
 
+function loadInitialFamilyProfiles(
+  initialPrimary: UserBirthProfile
+): { profiles: SavedFamilyProfile[]; activeId: string } {
+  const defaultSelf: SavedFamilyProfile = {
+    id: 'profile-self',
+    name: initialPrimary.name || 'मेरी कुंडली',
+    relationHi: 'स्वयं',
+    birthDateStr: initialPrimary.birthDateStr,
+    birthTimeStr: initialPrimary.birthTimeStr,
+    cityId: initialPrimary.cityId,
+    gotra: initialPrimary.gotra || '',
+    isDefault: initialPrimary.isDefault,
+  };
+
+  try {
+    const raw = localStorage.getItem(STORAGE_FAMILY_PROFILES_KEY);
+    if (!raw) {
+      return { profiles: [defaultSelf], activeId: defaultSelf.id };
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      return { profiles: [defaultSelf], activeId: defaultSelf.id };
+    }
+    const valid: SavedFamilyProfile[] = parsed
+      .filter(
+        (p): p is SavedFamilyProfile =>
+          Boolean(
+            p &&
+              typeof p === 'object' &&
+              typeof p.id === 'string' &&
+              typeof p.birthDateStr === 'string' &&
+              /^\d{4}-\d{2}-\d{2}$/.test(p.birthDateStr) &&
+              typeof p.birthTimeStr === 'string' &&
+              /^\d{2}:\d{2}$/.test(p.birthTimeStr)
+          )
+      )
+      .map((p) => ({
+        id: p.id,
+        name: typeof p.name === 'string' ? p.name : 'प्रोफ़ाइल',
+        relationHi: (p.relationHi as FamilyRelationHi) || 'परिवारजन',
+        birthDateStr: p.birthDateStr,
+        birthTimeStr: p.birthTimeStr,
+        cityId: INDIAN_CITIES.some((c) => c.id === p.cityId)
+          ? p.cityId
+          : initialPrimary.cityId,
+        gotra: typeof p.gotra === 'string' ? p.gotra : '',
+        isDefault: Boolean(p.isDefault),
+      }));
+
+    if (valid.length === 0) {
+      return { profiles: [defaultSelf], activeId: defaultSelf.id };
+    }
+
+    const savedActiveId = localStorage.getItem(STORAGE_ACTIVE_FAMILY_ID_KEY);
+    const activeId =
+      savedActiveId && valid.some((p) => p.id === savedActiveId)
+        ? savedActiveId
+        : valid[0].id;
+    return { profiles: valid, activeId };
+  } catch {
+    return { profiles: [defaultSelf], activeId: defaultSelf.id };
+  }
+}
+
 export interface UserProfileContextValue {
   profile: UserBirthProfile;
+  savedProfiles: SavedFamilyProfile[];
+  activeProfileId: string;
+  selectFamilyProfile: (id: string) => void;
+  addFamilyProfile: (
+    entry: Omit<SavedFamilyProfile, 'id'>
+  ) => SavedFamilyProfile;
+  deleteFamilyProfile: (id: string) => void;
   birthCity: CityLocation;
   selectedDate: Date;
   kundali: KundaliData;
@@ -325,9 +420,41 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
   fallbackCity,
   children,
 }) => {
-  const [profile, setProfile] = useState<UserBirthProfile>(() =>
-    loadInitialUserProfile(fallbackCity.id)
+  const initialPrimary = useMemo(
+    () => loadInitialUserProfile(fallbackCity.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
   );
+  const initialFamily = useMemo(
+    () => loadInitialFamilyProfiles(initialPrimary),
+    [initialPrimary]
+  );
+
+  const [savedProfiles, setSavedProfiles] = useState<SavedFamilyProfile[]>(
+    initialFamily.profiles
+  );
+  const [activeProfileId, setActiveProfileId] = useState<string>(
+    initialFamily.activeId
+  );
+
+  const activeSaved = useMemo(
+    () =>
+      savedProfiles.find((p) => p.id === activeProfileId) ?? savedProfiles[0],
+    [savedProfiles, activeProfileId]
+  );
+
+  const profile = useMemo<UserBirthProfile>(
+    () => ({
+      name: activeSaved.name === 'मेरी कुंडली' && activeSaved.isDefault ? '' : activeSaved.name,
+      birthDateStr: activeSaved.birthDateStr,
+      birthTimeStr: activeSaved.birthTimeStr,
+      cityId: activeSaved.cityId,
+      gotra: activeSaved.gotra || '',
+      isDefault: activeSaved.isDefault,
+    }),
+    [activeSaved]
+  );
+
   const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [astrologyPrefs, setAstrologyPrefs] = useState<AstrologyPreferences>(
     () => loadInitialAstrologyPrefs()
@@ -346,7 +473,6 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
     loadInitialMilanCouple(fallbackCity.id)
   );
 
-  // Persist centrally once whenever birth details change
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_USER_PROFILE_KEY, JSON.stringify(profile));
@@ -354,6 +480,18 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
       // Ignore storage quota errors
     }
   }, [profile]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_FAMILY_PROFILES_KEY,
+        JSON.stringify(savedProfiles)
+      );
+      localStorage.setItem(STORAGE_ACTIVE_FAMILY_ID_KEY, activeProfileId);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [savedProfiles, activeProfileId]);
 
   useEffect(() => {
     try {
@@ -402,6 +540,78 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
       // Ignore storage quota errors
     }
   }, [milanCouple]);
+
+  const selectFamilyProfile = useCallback((id: string) => {
+    setActiveProfileId(id);
+  }, []);
+
+  const addFamilyProfile = useCallback(
+    (entry: Omit<SavedFamilyProfile, 'id'>): SavedFamilyProfile => {
+      const created: SavedFamilyProfile = {
+        ...entry,
+        id: `family-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        name: entry.name.trim() || 'नया सदस्य',
+        isDefault: false,
+      };
+      setSavedProfiles((prev) => [...prev.slice(0, 11), created]);
+      setActiveProfileId(created.id);
+      return created;
+    },
+    []
+  );
+
+  const deleteFamilyProfile = useCallback(
+    (id: string) => {
+      setSavedProfiles((prev) => {
+        if (prev.length <= 1) return prev;
+        const filtered = prev.filter((p) => p.id !== id);
+        if (activeProfileId === id && filtered.length > 0) {
+          setActiveProfileId(filtered[0].id);
+        }
+        return filtered;
+      });
+    },
+    [activeProfileId]
+  );
+
+  const updateProfile = useCallback(
+    (patch: Partial<UserBirthProfile>) => {
+      setSavedProfiles((prev) =>
+        prev.map((item) =>
+          item.id === activeProfileId
+            ? {
+                ...item,
+                ...patch,
+                name:
+                  patch.name !== undefined
+                    ? patch.name
+                    : item.name,
+                isDefault: false,
+              }
+            : item
+        )
+      );
+    },
+    [activeProfileId]
+  );
+
+  const resetProfile = useCallback(() => {
+    setSavedProfiles((prev) =>
+      prev.map((item) =>
+        item.id === activeProfileId
+          ? {
+              ...item,
+              name: '',
+              birthDateStr: DEFAULT_USER_PROFILE.birthDateStr,
+              birthTimeStr: DEFAULT_USER_PROFILE.birthTimeStr,
+              cityId: fallbackCity.id || 'delhi',
+              gotra: '',
+              isDefault: true,
+            }
+          : item
+      )
+    );
+  }, [activeProfileId, fallbackCity.id]);
 
   const updateMilanCouple = useCallback(
     (
@@ -485,21 +695,6 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
     [profile.cityId, fallbackCity]
   );
 
-  const updateProfile = useCallback((patch: Partial<UserBirthProfile>) => {
-    setProfile((prev) => ({
-      ...prev,
-      ...patch,
-      isDefault: false,
-    }));
-  }, []);
-
-  const resetProfile = useCallback(() => {
-    setProfile({
-      ...DEFAULT_USER_PROFILE,
-      cityId: fallbackCity.id || 'delhi',
-    });
-  }, [fallbackCity.id]);
-
   // Single authoritative Natal Kundali calculation
   const kundali = useMemo(
     () =>
@@ -567,6 +762,11 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
   const value = useMemo<UserProfileContextValue>(
     () => ({
       profile,
+      savedProfiles,
+      activeProfileId,
+      selectFamilyProfile,
+      addFamilyProfile,
+      deleteFamilyProfile,
       birthCity,
       selectedDate,
       kundali,
@@ -599,6 +799,11 @@ export const UserProfileProvider: React.FC<UserProfileProviderProps> = ({
     }),
     [
       profile,
+      savedProfiles,
+      activeProfileId,
+      selectFamilyProfile,
+      addFamilyProfile,
+      deleteFamilyProfile,
       birthCity,
       selectedDate,
       kundali,

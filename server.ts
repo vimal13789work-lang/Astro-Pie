@@ -637,7 +637,7 @@ function persistServerDiskCache(): void {
 async function startServer() {
   hydrateServerDiskCache();
   const app = express();
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '128kb' }));
 
   app.post('/api/vedic-insights', async (req, res) => {
     const body = req.body as Partial<VedicInsightRequest> | undefined;
@@ -1175,35 +1175,54 @@ async function startServer() {
     }
   });
 
-  // In-memory LRU cache for Dasha Phala meditative Hindi TTS audio (WAV base64)
+  // In-memory LRU cache for Gemini TTS audio (Dasha meditation, Bhakti recitation, Sankalp, Acharya)
   const dashaAudioCache = new Map<string, string>();
   const ALLOWED_TTS_VOICES = new Set(['Kore', 'Charon', 'Zephyr', 'Puck', 'Fenrir']);
+  const TTS_MODE_STYLES: Record<string, string> = {
+    dasha:
+      'Calm, unhurried, deeply meditative Hindi spiritual narrator with warm, serene clarity and gentle breathing pauses between thoughts',
+    bhakti:
+      'Reverent, devotional, rhythmic traditional Hindu temple recitation in crystal-clear Sanskrit and Hindi with warm serene cadence and gentle pauses between verses',
+    sankalp:
+      'Solemn, authentic Vedic pandit chanting a sacred Pooja Sankalp in clear measured Sanskrit with distinct brief pauses after each clause so a devotee can repeat along',
+    acharya:
+      'Warm, wise, reassuring Indian Vedic astrology scholar speaking clearly in a calm, helpful conversational tone',
+  };
 
   app.post('/api/dasha-phala-audio', async (req, res) => {
     const body = req.body as
-      | { scriptHi?: unknown; voiceName?: unknown; styleHint?: unknown }
+      | {
+          scriptHi?: unknown;
+          voiceName?: unknown;
+          styleHint?: unknown;
+          mode?: unknown;
+        }
       | undefined;
 
     const rawScript =
       typeof body?.scriptHi === 'string' ? body.scriptHi.trim() : '';
-    if (!rawScript || rawScript.length < 15) {
+    if (!rawScript || rawScript.length < 10) {
       res.status(400).json({
-        error: 'ध्यान पाठ विवरण अधूरा है। कृपया पुनः प्रयास करें।',
+        error: 'ऑडियो पाठ विवरण अधूरा है। कृपया पुनः प्रयास करें।',
       });
       return;
     }
 
-    const scriptHi = rawScript.slice(0, 2400);
+    const scriptHi = rawScript.slice(0, 3800);
     const requestedVoice =
       typeof body?.voiceName === 'string' && ALLOWED_TTS_VOICES.has(body.voiceName)
         ? body.voiceName
         : 'Kore';
+    const modeKey =
+      typeof body?.mode === 'string' && body.mode in TTS_MODE_STYLES
+        ? body.mode
+        : 'dasha';
     const styleHint =
       typeof body?.styleHint === 'string' && body.styleHint.trim().length > 0
-        ? body.styleHint.trim().slice(0, 240)
-        : 'Calm, unhurried, deeply meditative Hindi spiritual narrator with warm, serene clarity and gentle breathing pauses between thoughts';
+        ? body.styleHint.trim().slice(0, 260)
+        : TTS_MODE_STYLES[modeKey];
 
-    const cacheKey = `${requestedVoice}|${scriptHi}`;
+    const cacheKey = `${requestedVoice}|${modeKey}|${scriptHi}`;
     const cachedAudio = dashaAudioCache.get(cacheKey);
     if (cachedAudio) {
       res.json({
@@ -1276,7 +1295,7 @@ async function startServer() {
         throw lastError ?? new Error('Audio generation returned empty data');
       }
 
-      if (dashaAudioCache.size >= 16) {
+      if (dashaAudioCache.size >= 36) {
         const oldestKey = dashaAudioCache.keys().next().value;
         if (oldestKey) dashaAudioCache.delete(oldestKey);
       }
@@ -1318,6 +1337,287 @@ async function startServer() {
       res.status(500).json({
         error:
           'ध्यान ऑडियो तैयार करने में अस्थायी त्रुटि आई। कृपया पुनः प्रयास करें।',
+      });
+    }
+  });
+
+  // ============================================================================
+  // CHART-AWARE VEDIC JYOTISH Q&A ROUTE (/api/jyotish-qa)
+  // ============================================================================
+  interface JyotishQaHistoryTurn {
+    role: 'user' | 'model';
+    text: string;
+  }
+
+  interface JyotishQaResponse {
+    directAnswerHi: string;
+    chartFactorsHi: string[];
+    timingGuidanceHi: string;
+    practicalUpayaHi: string[];
+    followUpSuggestionsHi: string[];
+  }
+
+  app.post('/api/jyotish-qa', async (req, res) => {
+    const body = req.body as
+      | {
+          question?: unknown;
+          responseLanguage?: unknown;
+          chartContext?: {
+            name?: unknown;
+            lagnaRashiHi?: unknown;
+            lagnaLordHi?: unknown;
+            janmaRashiHi?: unknown;
+            janmaNakshatraHi?: unknown;
+            planetSummary?: unknown;
+            navamshaSummary?: unknown;
+            dashamshaSummary?: unknown;
+            dashaSummary?: unknown;
+            gocharSummary?: unknown;
+            liveTransitSummary?: unknown;
+            yogasSummary?: unknown;
+            doshaSummary?: unknown;
+            ashtakavargaSummary?: unknown;
+            fullAshtakavargaSummary?: unknown;
+            panchangSummary?: unknown;
+          };
+          history?: unknown;
+        }
+      | undefined;
+
+    const question = sanitizeShortText(body?.question, 420);
+    if (!question || question.length < 3) {
+      res.status(400).json({
+        error: 'कृपया अपना ज्योतिष प्रश्न स्पष्ट रूप से लिखें।',
+      });
+      return;
+    }
+
+    const ctx = body?.chartContext ?? {};
+    const lagnaRashiHi = sanitizeShortText(ctx.lagnaRashiHi, 40);
+    const janmaRashiHi = sanitizeShortText(ctx.janmaRashiHi, 40);
+    if (!lagnaRashiHi || !janmaRashiHi) {
+      res.status(400).json({
+        error: 'सक्रिय जन्म कुंडली संदर्भ उपलब्ध नहीं है। कृपया पुनः प्रयास करें।',
+      });
+      return;
+    }
+
+    const requestedLang =
+      body?.responseLanguage === 'en' || body?.responseLanguage === 'hi'
+        ? body.responseLanguage
+        : 'auto';
+    const devanagariCount = (question.match(/[\u0900-\u097F]/g) ?? []).length;
+    const latinCount = (question.match(/[A-Za-z]/g) ?? []).length;
+    const replyInEnglish =
+      requestedLang === 'en' ||
+      (requestedLang === 'auto' && latinCount >= 4 && latinCount > devanagariCount * 1.5);
+
+    const cleanHistory: JyotishQaHistoryTurn[] = Array.isArray(body?.history)
+      ? body.history
+          .slice(-6)
+          .filter(
+            (h): h is { role: unknown; text: unknown } =>
+              Boolean(h && typeof h === 'object')
+          )
+          .map((h) => ({
+            role: h.role === 'model' ? ('model' as const) : ('user' as const),
+            text: sanitizeShortText(h.text, 500),
+          }))
+          .filter((h) => h.text.length > 0)
+      : [];
+
+    const ai = createGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error:
+          'सेवा कुंजी उपलब्ध नहीं है। कृपया Settings > Secrets में जाकर API कुंजी की जांच करें।',
+      });
+      return;
+    }
+
+    const systemInstruction = replyInEnglish
+      ? `You are a seasoned, compassionate Parashari Vedic Jyotish Acharya. Answer the user's question with warm clarity grounded strictly in their ACTUAL birth chart data below (D1 Lagna, D9 Navamsha & Vargottama, D10 Dashamsha, active Vimshottari Mahadasha/Antardasha/Pratyantardasha, 12-house Sarvashtakavarga bindus, live planetary Gochar transits, Yogas, Doshas, and today's Panchang).
+Rules:
+1. Write all JSON fields in clear, natural, warm English (keeping authentic Vedic terms like Lagna, D9 Navamsha, Mahadasha, Gochar, Ashtakavarga). Never use markdown formatting or mention AI/models.
+2. Cite the exact planetary placements, houses, D9 dignity, Ashtakavarga bindu scores, Dasha lords, and live transits provided in the context — never give generic textbook platitudes.
+3. Avoid fear-mongering, superstition, or expensive gemstone pushes. Offer grounded practical counsel and simple sattvic Vedic practices.
+4. Keep every JSON field crisp and well-structured:
+   - directAnswerHi: 3 to 5 clear sentences directly answering the user's question using their exact chart.
+   - chartFactorsHi: 2 to 4 concise bullet points citing specific D1, D9, Dasha, Ashtakavarga, or Gochar facts from the chart.
+   - timingGuidanceHi: 1 to 2 sentences explaining favorable windows or patience periods based on active Dasha and live Gochar.
+   - practicalUpayaHi: 1 to 2 simple, sattvic, zero-cost Vedic or lifestyle recommendations.
+   - followUpSuggestionsHi: Exactly 3 short natural follow-up questions in English.`
+      : `आप पाराशरी वैदिक ज्योतिष एवं पंचांग शास्त्र के अनुभवी, सौम्य और प्रामाणिक आचार्य हैं। आप पाठक की वास्तविक जन्म कुंडली (D1 लग्न, D9 नवांश व वर्गोत्तम, D10 दशमांश, सक्रिय विंशोत्तरी महादशा–अन्तर्दशा, १२-भाव सर्वाष्टकवर्ग बिंदु, वर्तमान ग्रह गोचर, योग/दोष और आज के पंचांग) के आधार पर उनके प्रश्न का सटीक, संतुलित और सरल हिंदी में उत्तर देते हैं।
+नियम:
+1. संपूर्ण उत्तर 100% शुद्ध, सरल देवनागरी हिंदी में हो। मार्कडाउन सिंबल या किसी एआई/मॉडल का उल्लेख न करें।
+2. उत्तर हमेशा नीचे दिए गए वास्तविक कुंडली डेटा (लग्न, D9 नवांश, ग्रह भाव व अंश, सक्रिय महादशा–अन्तर्दशा, अष्टकवर्ग बिंदु व लाइव गोचर) पर आधारित हो — सामान्य या काल्पनिक बात न लिखें।
+3. भय, अंधविश्वास, महँगे रत्न या अतिरंजित दावों से बचें। व्यावहारिक कर्म, विवेक और सात्त्विक वैदिक उपाय बताएँ।
+4. JSON के सभी फ़ील्ड स्पष्ट व संक्षिप्त रखें:
+   - directAnswerHi: 3 से 5 सुबोध हिंदी वाक्यों में प्रश्न का सीधा, स्पष्ट और व्यक्तिगत उत्तर।
+   - chartFactorsHi: ठीक 2 से 4 संक्षिप्त बिंदु जो बताएँ कि कुंडली के किन वास्तविक ग्रहों (D1/D9/अष्टकवर्ग/दशा/गोचर) से यह निष्कर्ष निकला।
+   - timingGuidanceHi: 1 से 2 वाक्यों में वर्तमान दशा–अन्तर्दशा और गोचर के अनुसार समय-संकेत।
+   - practicalUpayaHi: 1 से 2 सरल, सात्त्विक और निःशुल्क व्यावहारिक सुझाव या वैदिक उपाय।
+   - followUpSuggestionsHi: ठीक 3 छोटे, प्रासंगिक अगले प्रश्न जो पाठक एक क्लिक में पूछ सकें।`;
+
+    const chartBlock = [
+      sanitizeShortText(ctx.name, 60)
+        ? `जातक का नाम: ${sanitizeShortText(ctx.name, 60)}`
+        : '',
+      `D1 लग्न: ${lagnaRashiHi} (लग्नेश: ${sanitizeShortText(ctx.lagnaLordHi, 30)})`,
+      `जन्म राशि: ${janmaRashiHi} | जन्म नक्षत्र: ${sanitizeShortText(ctx.janmaNakshatraHi, 50)}`,
+      `D1 नवग्रह स्थिति: ${sanitizeShortText(ctx.planetSummary, 720)}`,
+      sanitizeShortText(ctx.navamshaSummary, 680)
+        ? `D9 नवांश कुंडली व वर्गोत्तम: ${sanitizeShortText(ctx.navamshaSummary, 680)}`
+        : '',
+      sanitizeShortText(ctx.dashamshaSummary, 320)
+        ? `D10 दशमांश (कर्म/व्यापार): ${sanitizeShortText(ctx.dashamshaSummary, 320)}`
+        : '',
+      `सक्रिय विंशोत्तरी दशा: ${sanitizeShortText(ctx.dashaSummary, 280)}`,
+      `वर्तमान गोचर सारांश: ${sanitizeShortText(ctx.gocharSummary, 260)}`,
+      sanitizeShortText(ctx.liveTransitSummary, 520)
+        ? `सजीव ग्रह गोचर स्थिति: ${sanitizeShortText(ctx.liveTransitSummary, 520)}`
+        : '',
+      `प्रमुख योग: ${sanitizeShortText(ctx.yogasSummary, 260)}`,
+      `दोष स्थिति: ${sanitizeShortText(ctx.doshaSummary, 240)}`,
+      `अष्टकवर्ग बल: ${sanitizeShortText(ctx.ashtakavargaSummary, 220)}`,
+      sanitizeShortText(ctx.fullAshtakavargaSummary, 320)
+        ? `१२-भाव सर्वाष्टकवर्ग बिंदु: ${sanitizeShortText(ctx.fullAshtakavargaSummary, 320)}`
+        : '',
+      `आज का पंचांग: ${sanitizeShortText(ctx.panchangSummary, 240)}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const historyText =
+      cleanHistory.length > 0
+        ? `\n\nपिछला संवाद संदर्भ:\n${cleanHistory
+            .map((h) => `${h.role === 'user' ? 'प्रश्न' : 'आचार्य उत्तर'}: ${h.text}`)
+            .join('\n')}`
+        : '';
+
+    const prompt = `सक्रिय जन्म कुंडली (D1, D9, D10), अष्टकवर्ग, दशा व लाइव गोचर संदर्भ:\n${chartBlock}${historyText}\n\nवर्तमान प्रश्न: ${question}\nकृपया दिए गए JSON प्रारूप में कुंडली-आधारित सटीक उत्तर प्रदान करें।`;
+
+    try {
+      const maxAttempts = 2;
+      let parsedAnswer: JyotishQaResponse | null = null;
+      let lastError: unknown = null;
+
+      for (let attempt = 0; attempt < maxAttempts; attempt++) {
+        try {
+          const response = await ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: prompt,
+            config: {
+              systemInstruction,
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  directAnswerHi: {
+                    type: Type.STRING,
+                    description: 'Direct, chart-grounded answer in simple Hindi',
+                  },
+                  chartFactorsHi: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: '2 to 3 specific astrological factors cited from the active chart',
+                  },
+                  timingGuidanceHi: {
+                    type: Type.STRING,
+                    description: 'Concise timing guidance based on active Dasha and Gochar',
+                  },
+                  practicalUpayaHi: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: '1 to 2 calm, practical Vedic or lifestyle remedies',
+                  },
+                  followUpSuggestionsHi: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: 'Exactly 3 short natural follow-up questions in Hindi',
+                  },
+                },
+                required: [
+                  'directAnswerHi',
+                  'chartFactorsHi',
+                  'timingGuidanceHi',
+                  'practicalUpayaHi',
+                  'followUpSuggestionsHi',
+                ],
+              },
+            },
+          });
+
+          const rawText = (response.text ?? '').trim();
+          if (!rawText) throw new Error('Empty Jyotish Q&A response');
+          const parsed = JSON.parse(rawText) as Partial<JyotishQaResponse>;
+          if (!parsed.directAnswerHi) {
+            throw new Error('Incomplete Jyotish Q&A response');
+          }
+
+          parsedAnswer = {
+            directAnswerHi: parsed.directAnswerHi.trim(),
+            chartFactorsHi: Array.isArray(parsed.chartFactorsHi)
+              ? parsed.chartFactorsHi
+                  .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                  .map((x) => x.trim())
+                  .slice(0, 4)
+              : [],
+            timingGuidanceHi: (parsed.timingGuidanceHi ?? '').trim(),
+            practicalUpayaHi: Array.isArray(parsed.practicalUpayaHi)
+              ? parsed.practicalUpayaHi
+                  .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                  .map((x) => x.trim())
+                  .slice(0, 3)
+              : [],
+            followUpSuggestionsHi: Array.isArray(parsed.followUpSuggestionsHi)
+              ? parsed.followUpSuggestionsHi
+                  .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+                  .map((x) => x.trim())
+                  .slice(0, 3)
+              : [],
+          };
+          break;
+        } catch (err) {
+          lastError = err;
+          if (attempt < maxAttempts - 1) {
+            await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+          }
+        }
+      }
+
+      if (!parsedAnswer) throw lastError;
+      res.json({ answer: parsedAnswer });
+    } catch (err: unknown) {
+      const status =
+        typeof err === 'object' && err !== null && 'status' in err
+          ? Number((err as { status?: number }).status)
+          : 500;
+      const errMessage = err instanceof Error ? err.message : '';
+
+      if (
+        status === 403 ||
+        errMessage.includes('API_KEY_INVALID') ||
+        errMessage.includes('PERMISSION_DENIED')
+      ) {
+        res.status(403).json({
+          error:
+            'API कुंजी मान्य नहीं है। कृपया Settings > Secrets में जाकर कुंजी की जांच करें।',
+        });
+        return;
+      }
+
+      if (status === 429 || errMessage.includes('RESOURCE_EXHAUSTED')) {
+        res.status(429).json({
+          error: 'अनुरोध सीमा पूर्ण हो गई है। कृपया कुछ क्षणों बाद पुनः प्रयास करें।',
+        });
+        return;
+      }
+
+      res.status(500).json({
+        error:
+          'आचार्य उत्तर तैयार करने में अस्थायी त्रुटि आई। कृपया पुनः प्रयास करें।',
       });
     }
   });

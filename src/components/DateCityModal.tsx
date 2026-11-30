@@ -1,6 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { MapPin, Search, X, Crosshair, Calendar } from 'lucide-react';
-import { CityLocation, INDIAN_CITIES } from '../data/indianCities';
+import { MapPin, Search, X, Crosshair, Calendar, Globe } from 'lucide-react';
+import {
+  CityLocation,
+  CityRegion,
+  INDIAN_CITIES,
+  matchesCityQuery,
+} from '../data/indianCities';
 import { formatCoordsHi } from '../lib/vedicPanchang';
 
 interface DateCityModalProps {
@@ -28,22 +33,27 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
   onSelectCity,
 }) => {
   const [cityQuery, setCityQuery] = useState('');
+  const [regionFilter, setRegionFilter] = useState<'all' | CityRegion>('all');
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoMessage, setGeoMessage] = useState<string | null>(null);
   const [customLat, setCustomLat] = useState(String(selectedCity.lat));
   const [customLon, setCustomLon] = useState(String(selectedCity.lon));
+  const [customTz, setCustomTz] = useState(String(selectedCity.tzOffset));
   const [showCustomCoords, setShowCustomCoords] = useState(false);
 
+  const indiaCount = useMemo(
+    () => INDIAN_CITIES.filter((c) => c.region !== 'global').length,
+    []
+  );
+  const globalCount = INDIAN_CITIES.length - indiaCount;
+
   const filteredCities = useMemo(() => {
-    const q = cityQuery.trim().toLowerCase();
-    if (!q) return INDIAN_CITIES;
-    return INDIAN_CITIES.filter(
-      (c) =>
-        c.nameHi.toLowerCase().includes(q) ||
-        c.stateHi.toLowerCase().includes(q) ||
-        c.id.toLowerCase().includes(q)
-    );
-  }, [cityQuery]);
+    return INDIAN_CITIES.filter((c) => {
+      if (regionFilter === 'india' && c.region === 'global') return false;
+      if (regionFilter === 'global' && c.region !== 'global') return false;
+      return matchesCityQuery(c, cityQuery);
+    });
+  }, [cityQuery, regionFilter]);
 
   if (!isOpen) return null;
 
@@ -82,6 +92,7 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
         });
         setCustomLat(String(lat));
         setCustomLon(String(lon));
+        setCustomTz(String(tzOffset));
         setGeoLoading(false);
         setGeoMessage('आपका वर्तमान स्थान सफलतापूर्वक चयनित किया गया।');
       },
@@ -97,8 +108,19 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
     e.preventDefault();
     const lat = parseFloat(customLat);
     const lon = parseFloat(customLon);
-    if (Number.isNaN(lat) || Number.isNaN(lon) || lat < -66 || lat > 66 || lon < -180 || lon > 180) {
-      setGeoMessage('कृपया मान्य अक्षांश (-66 से 66) एवं देशांतर (-180 से 180) दर्ज करें।');
+    const tz = parseFloat(customTz);
+    if (
+      Number.isNaN(lat) ||
+      Number.isNaN(lon) ||
+      Number.isNaN(tz) ||
+      lat < -66 ||
+      lat > 66 ||
+      lon < -180 ||
+      lon > 180 ||
+      tz < -12 ||
+      tz > 14
+    ) {
+      setGeoMessage('कृपया मान्य अक्षांश (-66 से 66), देशांतर (-180 से 180) व समय क्षेत्र (-12 से +14) दर्ज करें।');
       return;
     }
     onSelectCity({
@@ -107,9 +129,9 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
       stateHi: formatCoordsHi(lat, lon),
       lat,
       lon,
-      tzOffset: 5.5,
+      tzOffset: tz,
     });
-    setGeoMessage('कस्टम अक्षांश-देशांतर लागू कर दिए गए हैं।');
+    setGeoMessage('कस्टम अक्षांश-देशांतर व समय क्षेत्र लागू कर दिए गए हैं।');
   };
 
   return (
@@ -229,7 +251,7 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
             {showCustomCoords && (
               <form
                 onSubmit={handleApplyCustomCoords}
-                className="mt-3 p-4 bg-[#F3EFE7] border border-[#E4DDD1] rounded-md grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
+                className="mt-3 p-4 bg-[#F3EFE7] border border-[#E4DDD1] rounded-md grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
               >
                 <div>
                   <label htmlFor="lat-input" className="block text-xs text-[#645B50] mb-1">
@@ -257,17 +279,61 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
                     className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E4DDD1] rounded-md font-mono text-xs text-[#1C1814]"
                   />
                 </div>
+                <div>
+                  <label htmlFor="tz-input" className="block text-xs text-[#645B50] mb-1">
+                    UTC (±घंटे)
+                  </label>
+                  <input
+                    id="tz-input"
+                    type="number"
+                    step="0.5"
+                    value={customTz}
+                    onChange={(e) => setCustomTz(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#FFFFFF] border border-[#E4DDD1] rounded-md font-mono text-xs text-[#1C1814]"
+                  />
+                </div>
                 <button
                   type="submit"
-                  className="px-4 py-2 min-h-[38px] text-xs font-medium bg-[#1C1814] text-[#FAF8F4] rounded-md hover:bg-[#332C26] cursor-pointer"
+                  className="px-4 py-2 min-h-[38px] text-xs font-medium bg-[#1C1814] text-[#FAF8F4] rounded-md hover:bg-[#332C26] cursor-pointer whitespace-nowrap"
                 >
                   लागू करें
                 </button>
               </form>
             )}
 
+            {/* Region Filter Tabs */}
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', labelHi: `सभी (${INDIAN_CITIES.length})` },
+                  { id: 'india', labelHi: `भारत (${indiaCount})` },
+                  { id: 'global', labelHi: `विश्व / NRI (${globalCount})` },
+                ] as const
+              ).map((tab) => {
+                const active = regionFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setRegionFilter(tab.id)}
+                    aria-pressed={active}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-[#1C1814] border-[#1C1814] text-[#FAF8F4] dark:bg-[#F4EFE6] dark:border-[#F4EFE6] dark:text-[#14110E]'
+                        : 'bg-[#FFFFFF] border-[#E4DDD1] text-[#645B50] hover:border-[#B83B1D] hover:text-[#1C1814]'
+                    }`}
+                  >
+                    {tab.id === 'global' && (
+                      <Globe className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{tab.labelHi}</span>
+                  </button>
+                );
+              })}
+            </div>
+
             {/* Search Box */}
-            <div className="relative mt-3">
+            <div className="relative mt-2.5">
               <Search
                 className="w-4 h-4 text-[#645B50] absolute left-3.5 top-1/2 -translate-y-1/2"
                 aria-hidden="true"
@@ -277,7 +343,7 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
                 type="text"
                 value={cityQuery}
                 onChange={(e) => setCityQuery(e.target.value)}
-                placeholder="शहर या राज्य खोजें (जैसे: वाराणसी, उज्जैन, जयपुर, मुंबई)..."
+                placeholder="हिंदी या English में शहर खोजें (वाराणसी, Surat, London, New York, Dubai)..."
                 className="w-full pl-10 pr-4 py-2.5 min-h-[42px] bg-[#FFFFFF] border border-[#E4DDD1] rounded-md text-sm text-[#1C1814] placeholder:text-[#645B50]/70 focus:outline-2 focus:outline-[#B83B1D]"
               />
             </div>
@@ -286,12 +352,16 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
             <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[250px] overflow-y-auto pr-1">
               {filteredCities.map((city) => {
                 const isActive = city.id === selectedCity.id;
+                const tzStr = `UTC${city.tzOffset >= 0 ? '+' : ''}${city.tzOffset}`;
                 return (
                   <button
                     key={city.id}
                     type="button"
                     onClick={() => {
                       onSelectCity(city);
+                      setCustomLat(String(city.lat));
+                      setCustomLon(String(city.lon));
+                      setCustomTz(String(city.tzOffset));
                       setGeoMessage(null);
                     }}
                     className={`p-3 text-left rounded-md border transition-colors cursor-pointer ${
@@ -307,6 +377,7 @@ export const DateCityModal: React.FC<DateCityModalProps> = ({
                       }`}
                     >
                       {city.stateHi}
+                      {city.region === 'global' ? ` · ${tzStr}` : ''}
                     </p>
                   </button>
                 );

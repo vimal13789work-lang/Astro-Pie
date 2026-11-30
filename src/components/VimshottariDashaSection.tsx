@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Compass, SlidersHorizontal } from 'lucide-react';
+import { Bell, Check, Compass, Download, SlidersHorizontal } from 'lucide-react';
 import { formatDegreesHi } from '../lib/vedicPanchang';
 import { DashaPlanetKey } from '../lib/vimshottariDasha';
+import {
+  buildDashaTransitionsIcsContent,
+  downloadIcsFile,
+} from '../lib/icsExporter';
 import { DashaTimeline } from './DashaTimeline';
 import { DashaPlanetaryAlignmentCard } from './DashaPlanetaryAlignmentCard';
 import { DashaFuturePathCard } from './DashaFuturePathCard';
@@ -35,6 +39,17 @@ export const VimshottariDashaSection: React.FC<VimshottariDashaSectionProps> = (
   const [inspectedAntarKey, setInspectedAntarKey] = useState<DashaPlanetKey>(
     dasha.activeAntardasha.planet.key
   );
+  const [exportedIcs, setExportedIcs] = useState(false);
+
+  const handleExportDashaIcs = () => {
+    const ics = buildDashaTransitionsIcsContent(
+      dasha,
+      profile.name.trim() || undefined
+    );
+    downloadIcsFile(ics, 'surya-panchang-vimshottari-dasha.ics');
+    setExportedIcs(true);
+    window.setTimeout(() => setExportedIcs(false), 2400);
+  };
 
   // Sync inspected Mahadasha & Antardasha when central birth profile or active cycle changes
   useEffect(() => {
@@ -102,6 +117,24 @@ export const VimshottariDashaSection: React.FC<VimshottariDashaSectionProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleExportDashaIcs}
+            title="आगामी महादशा, अन्तर्दशा व प्रत्यन्तर्दशा परिवर्तन तिथियों को कैलेंडर (.ics) में जोड़ें"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {exportedIcs ? (
+              <>
+                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>दशा .ics डाउनलोड हुआ</span>
+              </>
+            ) : (
+              <>
+                <Download className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>दशा कैलेंडर (.ics)</span>
+              </>
+            )}
+          </button>
           {onOpenAstroAlerts && (
             <button
               type="button"

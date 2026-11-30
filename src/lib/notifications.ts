@@ -149,7 +149,10 @@ export async function registerNotificationServiceWorker(): Promise<ServiceWorker
   }
   try {
     const existing = await navigator.serviceWorker.getRegistration('/panchang-sw.js');
-    if (existing) return existing;
+    if (existing) {
+      existing.update().catch(() => {});
+      return existing;
+    }
     return await navigator.serviceWorker.register('/panchang-sw.js', { scope: '/' });
   } catch {
     return null;

@@ -78,6 +78,15 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     keywords: 'कुंडली kundali dashboard डैशबोर्ड तत्व tattva elemental balance birth profile',
   },
   {
+    id: 'jump-jyotish-acharya-qa',
+    titleHi: 'आचार्य ज्योतिष प्रश्नोत्तरी (कुंडली, दशा व गोचर आधारित)',
+    subtitleHi: 'आपकी सक्रिय जन्म कुंडली, महादशा, योग, दोष और आज के पंचांग पर आधारित व्यक्तिगत प्रश्नोत्तरी',
+    categoryHi: 'जन्म कुंडली',
+    tab: 'kundali',
+    sectionId: 'jyotish-acharya-qa',
+    keywords: 'आचार्य प्रश्नोत्तरी acharya qa jyotish question answer प्रश्न उत्तर kundali dasha gochar सलाह guidance career marriage',
+  },
+  {
     id: 'jump-kundali-chart',
     titleHi: 'लग्न (D1), नवांश (D9) व ग्रह दृष्टि चक्र',
     subtitleHi: 'उत्तर व दक्षिण भारतीय जन्म कुंडली और सरल कुंडली फल',
@@ -85,6 +94,33 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     tab: 'kundali',
     sectionId: 'janam-kundali',
     keywords: 'लग्न lagna navamsha नवांश d1 d9 chart चक्र drishti दृष्टि',
+  },
+  {
+    id: 'jump-varga-chalit',
+    titleHi: 'वर्ग कुंडली (D10, D9, D7, D2) एवं भाव चलित तुलना',
+    subtitleHi: 'दशमांश (करियर), सप्तांश (संतान), होरा (धन), नवांश व भाव चलित की आमने-सामने तुलना',
+    categoryHi: 'कुंडली',
+    tab: 'kundali',
+    sectionId: 'varga-chalit-charts',
+    keywords: 'वर्ग कुंडली varga d10 dashamsha दशमांश d7 saptamsha सप्तांश d2 hora होरा bhava chalit भाव चलित vargottama वर्गोत्तम career wealth progeny',
+  },
+  {
+    id: 'jump-varshaphal-prashna',
+    titleHi: 'ताजिक वर्षफल (वार्षिक कुंडली) व तत्काल प्रश्न कुंडली',
+    subtitleHi: 'किसी भी जन्मदिन वर्ष का सूर्य-प्रवेश वर्षफल, मुंथा, मुद्दा दशा तथा १-टैप तात्कालिक प्रश्न कुंडली',
+    categoryHi: 'कुंडली',
+    tab: 'kundali',
+    sectionId: 'varshaphal-prashna',
+    keywords: 'वर्षफल varshaphal tajika ताजिक solar return muntha मुंथा varshesh वर्षेश mudda dasha मुद्दा दशा prashna kundali प्रश्न कुंडली horary urgent question',
+  },
+  {
+    id: 'jump-baby-name-finder',
+    titleHi: 'वैदिक नामकरण संस्कार — शिशु नाम खोजक (Baby Name Finder)',
+    subtitleHi: 'जन्म नक्षत्र व चरण के सटीक शुभ नामाक्षर से संस्कृत व हिंदी शिशु नाम और पसंदीदा सूची',
+    categoryHi: 'कुंडली',
+    tab: 'kundali',
+    sectionId: 'baby-name-finder',
+    keywords: 'नामकरण संस्कार namakaran baby name finder शिशु नाम नक्षत्र अक्षर syllable nakshatra pada boy girl sanskrit hindi',
   },
   {
     id: 'jump-pitra-dosh-analysis',
@@ -309,7 +345,43 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     categoryHi: 'जन्म कुंडली',
     tab: 'kundali',
     sectionId: 'relationship-dynamics',
-    keywords: 'संबंध गतिशीलता relationship dynamics finance वित्त health स्वास्थ्य decision making निर्णय नेतृत्व household roles गृहस्थ भूमिका graha power',
+    keywords: 'संबंध गतिशीलता relationship dynamics finance वित्त health स्वास्थ्य decision making निर्णय नेतृत्व household roles गृहस्थ भूमिका graha power pdf print',
+  },
+  {
+    id: 'jump-saved-partner-profiles',
+    titleHi: 'सहेजी गई साथी एवं साझेदार प्रोफ़ाइल — १-टैप तुलना (Saved Profiles)',
+    subtitleHi: 'जीवनसाथी या व्यापारिक साझेदारों की प्रोफ़ाइल खोजें, सहेजें और एक क्लिक में तुरंत मिलान करें',
+    categoryHi: 'जन्म कुंडली',
+    tab: 'kundali',
+    sectionId: 'saved-partner-profiles',
+    keywords: 'सहेजी प्रोफ़ाइल saved profiles search partner business associate व्यापारिक साझेदार one tap compare १ टैप तुलना',
+  },
+  {
+    id: 'jump-compatibility-trend',
+    titleHi: 'समय-अनुसार अनुकूलता प्रवृत्ति — D3 रेखा ग्राफ़ (Compatibility Trend)',
+    subtitleHi: 'ऐतिहासिक बनाम भविष्य ग्रह स्थितियों (±7 दिन, ±14 दिन, ±6 माह) में गुण मिलान स्कोर का उतार–चढ़ाव',
+    categoryHi: 'जन्म कुंडली',
+    tab: 'kundali',
+    sectionId: 'compatibility-trend-chart',
+    keywords: 'अनुकूलता प्रवृत्ति compatibility trend over time d3 line graph रेखा ग्राफ़ historical future ऐतिहासिक भविष्य guna milan',
+  },
+  {
+    id: 'jump-relationship-guidance',
+    titleHi: 'संबंध मार्गदर्शन — वैदिक उपाय व संवाद रणनीतियाँ (Relationship Guidance Tips)',
+    subtitleHi: 'गुण मिलान व ग्रह-शक्ति के आधार पर व्यक्तिगत वैदिक उपाय, संवाद नियम और संयुक्त संकल्प सूची',
+    categoryHi: 'जन्म कुंडली',
+    tab: 'kundali',
+    sectionId: 'relationship-guidance-tips',
+    keywords: 'संबंध मार्गदर्शन relationship guidance tips vedic remedies वैदिक उपाय communication strategies संवाद रणनीति checklist संकल्प',
+  },
+  {
+    id: 'jump-vedic-lifestyle-planner',
+    titleHi: 'वैदिक जीवनशैली साप्ताहिक योजना (Vedic Lifestyle Planner)',
+    subtitleHi: 'साप्ताहिक कैलेंडर प्रारूप में संयुक्त अनुष्ठान व प्रमुख वित्तीय निर्णयों के सर्वश्रेष्ठ दिन',
+    categoryHi: 'जन्म कुंडली',
+    tab: 'kundali',
+    sectionId: 'vedic-lifestyle-planner',
+    keywords: 'वैदिक जीवनशैली योजना vedic lifestyle planner weekly calendar साप्ताहिक कैलेंडर shared rituals अनुष्ठान financial decisions वित्तीय निर्णय',
   },
   {
     id: 'jump-festivals',
@@ -324,7 +396,7 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     id: 'jump-moon-illumination-gauge',
     titleHi: 'चन्द्र प्रकाश प्रतिशत एवं तिथि प्रगति मापक',
     subtitleHi: 'वृत्ताकार प्रगति चक्र के साथ सजीव चन्द्र प्रकाश प्रतिशत, दृश्य चन्द्र कला और तिथि पूर्णता',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
     tab: 'jyotish',
     sectionId: 'moon-illumination-gauge',
     keywords: 'चन्द्र प्रकाश moon illumination gauge circular progress तिथि tithi phase कला percentage प्रतिशत',
@@ -333,7 +405,7 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     id: 'jump-lunar-impact',
     titleHi: 'चन्द्र प्रभाव — तिथि का आध्यात्मिक एवं ध्यान महत्व',
     subtitleHi: 'वर्तमान तिथि का व्यक्तिगत ऊर्जा, मनःस्थिति, प्राणायाम और ध्यान साधना पर ज्योतिषीय प्रभाव',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
     tab: 'jyotish',
     sectionId: 'lunar-impact',
     keywords: 'चन्द्र प्रभाव lunar impact tithi तिथि spiritual आध्यात्मिक meditation ध्यान energy ऊर्जा pranayama प्राणायाम mantra मंत्र',
@@ -351,7 +423,7 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     id: 'jump-chandra',
     titleHi: 'चन्द्र गोचर, कला दर्शक व खगोल तथ्य',
     subtitleHi: 'वर्तमान चन्द्र कला, प्रकाश प्रतिशत और वैदिक खगोल विज्ञान',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
     tab: 'jyotish',
     sectionId: 'chandra-gochar',
     keywords: 'चन्द्र moon lunar phase कला खगोल astronomy eclipse ग्रहण jyotish gyan',
@@ -360,7 +432,7 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     id: 'jump-mantra',
     titleHi: 'दैनिक मंत्र व अनुष्ठान (जप गणना एवं नित्य नियम)',
     subtitleHi: 'वार व नक्षत्र आधारित संस्कृत मंत्र, १०८ जप काउंटर और दैनिक अनुष्ठान मार्गदर्शिका',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
     tab: 'jyotish',
     sectionId: 'vaidik-mantra',
     keywords: 'दैनिक मंत्र अनुष्ठान dainik mantra anushthan japa जप साधना sadhana rituals प्रार्थना jyotish gyan',
@@ -369,7 +441,7 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     id: 'jump-sadhana-tracker',
     titleHi: 'साधना प्रगति व दैनंदिनी (Tracker & Journal)',
     subtitleHi: 'दैनिक जप-पूजा प्रगति ट्रैकर एवं व्यक्तिगत वैदिक दैनंदिनी',
-    categoryHi: 'Jyotish Gyan',
+    categoryHi: 'ज्योतिष ज्ञान',
     tab: 'jyotish',
     sectionId: 'sadhana-progress',
     keywords: 'साधना प्रगति दैनंदिनी sadhana progress tracker vedic journal diary jyotish gyan',
@@ -427,6 +499,15 @@ export const QUICK_JUMP_DESTINATIONS: QuickJumpDestination[] = [
     tab: 'pooja',
     sectionId: 'bhakti-pooja',
     keywords: 'पूजा पाठ pooja paath vidhi विधि षोडशोपचार shodashopachar संकल्प sankalpa samagri सामग्री क्षमा प्रार्थना kshama prarthana',
+  },
+  {
+    id: 'jump-pooja-sankalp',
+    titleHi: 'व्यक्तिगत पूजा संकल्प जनरेटर (संवत्सर, तिथि, नक्षत्र, गोत्र)',
+    subtitleHi: 'आज के जीवंत पंचांग, आपके नाम व गोत्र से तुरंत शुद्ध संस्कृत एवं हिंदी पूजा संकल्प तैयार करें',
+    categoryHi: 'पूजा-पाठ',
+    tab: 'pooja',
+    sectionId: 'pooja-sankalp-generator',
+    keywords: 'संकल्प sankalp sankalpa gotra गोत्र pooja पूजा vidhi sanskrit संस्कृत audio',
   },
   {
     id: 'jump-pooja-timer',
@@ -652,7 +733,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="मोबाइल त्वरित नेविगेशन"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF8F4]/95 backdrop-blur-sm border-t border-[#E4DDD1]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-[#FAF8F4]/95 dark:bg-[#14110E]/95 backdrop-blur-sm border-t border-[#E4DDD1] dark:border-[#362E26]"
     >
       <div className="grid grid-cols-5 h-[58px]">
         <button
@@ -665,7 +746,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           }`}
         >
           <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Homepage</span>
+          <span>होम</span>
         </button>
 
         <button
@@ -717,7 +798,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           }`}
         >
           <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="truncate max-w-full px-1">Jyotish</span>
+          <span className="truncate max-w-full px-1">ज्योतिष</span>
         </button>
       </div>
     </nav>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -11,16 +11,29 @@ import {
   ChevronRight,
   ChevronUp,
   Copy,
+  Maximize2,
+  Minimize2,
   Minus,
+  Moon,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
   ScrollText,
   Search,
+  Sparkles,
+  Sun,
   Timer,
   X,
 } from 'lucide-react';
 import { PanchangData } from '../lib/vedicPanchang';
 import { PoojaTimerCard, RitualTimerSnapshot } from './PoojaTimerCard';
+import { SankalpGeneratorCard } from './SankalpGeneratorCard';
+import {
+  BhaktiAudioRecitationBar,
+  BhaktiRecitationHandle,
+} from './BhaktiAudioRecitationBar';
+import { useAppSettings } from '../context/AppSettingsContext';
 import {
   BHAKTI_CATEGORY_TABS,
   BHAKTI_ENTRIES,
@@ -149,6 +162,9 @@ interface BhaktiPoojaSectionProps {
   panchang: PanchangData;
   activeCategory: BhaktiCategoryId;
   onChangeCategory: (category: BhaktiCategoryId) => void;
+  activeEntryId?: string | null;
+  onChangeEntryId?: (entryId: string | null) => void;
+  sankalpTrigger?: number;
 }
 
 function loadFavorites(): string[] {
@@ -208,11 +224,16 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
   panchang,
   activeCategory,
   onChangeCategory,
+  activeEntryId,
+  onChangeEntryId,
+  sankalpTrigger = 0,
 }) => {
+  const { isDarkMode, toggleThemeMode } = useAppSettings();
   const [searchQuery, setSearchQuery] = useState('');
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false);
   const [showWeekdaySchedule, setShowWeekdaySchedule] = useState(false);
   const [showRitualTimer, setShowRitualTimer] = useState(false);
+  const [showSankalp, setShowSankalp] = useState(false);
   const [timerSnapshot, setTimerSnapshot] = useState<RitualTimerSnapshot>({
     status: 'idle',
     formattedTime: '11:00',
@@ -224,7 +245,18 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
   );
 
   // Active reader entry (null = compact deity accordion card browser)
-  const [openEntryId, setOpenEntryId] = useState<string | null>(null);
+  const [internalOpenEntryId, setInternalOpenEntryId] = useState<string | null>(
+    () => activeEntryId ?? null
+  );
+  const openEntryId =
+    activeEntryId !== undefined ? activeEntryId : internalOpenEntryId;
+  const setOpenEntryId = useCallback(
+    (nextId: string | null) => {
+      setInternalOpenEntryId(nextId);
+      onChangeEntryId?.(nextId);
+    },
+    [onChangeEntryId]
+  );
   const [expandedDeities, setExpandedDeities] = useState<ConcreteDeityGroup[]>([
     'ganesh',
   ]);
@@ -233,8 +265,20 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
   const [showMeanings, setShowMeanings] = useState<boolean>(true);
   const [showLiturgicalGuide, setShowLiturgicalGuide] = useState<boolean>(false);
 
+  // Hands-Free Auto-Scroll & Focus Mode state
+  const [isAutoScrolling, setIsAutoScrolling] = useState<boolean>(false);
+  const [autoScrollSpeed, setAutoScrollSpeed] = useState<0.5 | 1 | 1.5>(1);
+  const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
+
   const copyTimerRef = useRef<number | null>(null);
   const sectionTopRef = useRef<HTMLElement | null>(null);
+  const focusScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (sankalpTrigger > 0) {
+      setShowSankalp(true);
+    }
+  }, [sankalpTrigger]);
 
   useEffect(() => {
     try {
@@ -259,6 +303,108 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
       }
     };
   }, []);
+
+  const [activeAudioLineIdx, setActiveAudioLineIdx] = useState<number | null>(
+    null
+  );
+  const recitationHandleRef = useRef<BhaktiRecitationHandle | null>(null);
+  const activeLineElRef = useRef<HTMLParagraphElement | null>(null);
+
+  const handleRegisterRecitation = useCallback(
+    (handle: BhaktiRecitationHandle) => {
+      recitationHandleRef.current = handle;
+    },
+    []
+  );
+
+  // Gently keep the currently recited verse line comfortably in view
+  useEffect(() => {
+    if (activeAudioLineIdx === null) return;
+    const el = activeLineElRef.current;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [activeAudioLineIdx]);
+
+  // Stop auto-scroll & clear audio highlight when reader closes or switches entries
+  useEffect(() => {
+    setIsAutoScrolling(false);
+    setActiveAudioLineIdx(null);
+    if (!openEntryId) {
+      setIsFocusMode(false);
+    }
+  }, [openEntryId]);
+
+  // Lock body scroll & support Escape in Focus Mode
+  useEffect(() => {
+    if (!isFocusMode) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFocusMode(false);
+        setIsAutoScrolling(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFocusMode]);
+
+  // Smooth requestAnimationFrame hands-free auto-scroller
+  useEffect(() => {
+    if (!isAutoScrolling || !openEntryId) return;
+    let rafId = 0;
+    let lastTs = performance.now();
+    let carry = 0;
+
+    const pxPerSecond = 26 * autoScrollSpeed;
+
+    const step = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      carry += pxPerSecond * dt;
+
+      if (carry >= 1) {
+        const delta = Math.floor(carry);
+        carry -= delta;
+
+        if (isFocusMode && focusScrollRef.current) {
+          const el = focusScrollRef.current;
+          const maxTop = el.scrollHeight - el.clientHeight;
+          if (el.scrollTop >= maxTop - 2) {
+            setIsAutoScrolling(false);
+            return;
+          }
+          el.scrollTop += delta;
+        } else {
+          const maxDocTop =
+            document.documentElement.scrollHeight - window.innerHeight;
+          if (window.scrollY >= maxDocTop - 2) {
+            setIsAutoScrolling(false);
+            return;
+          }
+          window.scrollBy(0, delta);
+        }
+      }
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    const stopOnUserInterrupt = () => {
+      setIsAutoScrolling(false);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    window.addEventListener('wheel', stopOnUserInterrupt, { passive: true });
+    window.addEventListener('touchstart', stopOnUserInterrupt, { passive: true });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('wheel', stopOnUserInterrupt);
+      window.removeEventListener('touchstart', stopOnUserInterrupt);
+    };
+  }, [isAutoScrolling, autoScrollSpeed, isFocusMode, openEntryId]);
 
   // Category counts for clean tabular tab labels
   const countByCategory = useMemo(() => {
@@ -499,6 +645,21 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
 
             <button
               type="button"
+              onClick={() => setShowSankalp((prev) => !prev)}
+              aria-expanded={showSankalp}
+              title="आज के पंचांग, आपके नाम व गोत्र से पूजा संकल्प तैयार करें"
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[36px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                showSankalp
+                  ? 'bg-[#B83B1D] border-[#B83B1D] text-[#FAF8F4]'
+                  : 'bg-[#FAF8F4] border-[#E4DDD1] text-[#1C1814] hover:border-[#B83B1D]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>संकल्प</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowRitualTimer((prev) => !prev)}
               aria-expanded={showRitualTimer}
               title="दैनिक मंत्र जप व ध्यान टाइमर खोलें"
@@ -686,6 +847,13 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
         )}
       </div>
 
+      {/* 1A. Personalized Live Panchang Pooja Sankalp Generator */}
+      <SankalpGeneratorCard
+        panchang={panchang}
+        isOpen={showSankalp}
+        onClose={() => setShowSankalp(false)}
+      />
+
       {/* 1B. Persistent Ritual Timer (Expands on demand or stays as slim live strip while running) */}
       <PoojaTimerCard
         selectedDate={panchang.date}
@@ -790,6 +958,65 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
                   </button>
                 </div>
 
+                {/* Hands-Free Auto-Scroll Controls */}
+                <div
+                  role="group"
+                  aria-label="स्वतः स्क्रॉल पाठ नियंत्रण"
+                  className="inline-flex items-center border border-[#E4DDD1] bg-[#FFFFFF] rounded overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setIsAutoScrolling((prev) => !prev)}
+                    aria-pressed={isAutoScrolling}
+                    title={
+                      isAutoScrolling
+                        ? 'स्वतः स्क्रॉल रोकें'
+                        : 'हैंड्स-फ़्री स्वतः स्क्रॉल प्रारंभ करें'
+                    }
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                      isAutoScrolling
+                        ? 'bg-[#B83B1D] text-[#FAF8F4]'
+                        : 'text-[#1C1814] hover:bg-[#FAF8F4]'
+                    }`}
+                  >
+                    {isAutoScrolling ? (
+                      <>
+                        <Pause className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>रोकें</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>स्वतः स्क्रॉल</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAutoScrollSpeed((prev) =>
+                        prev === 0.5 ? 1 : prev === 1 ? 1.5 : 0.5
+                      )
+                    }
+                    title="स्क्रॉल गति बदलें (0.5x / 1x / 1.5x)"
+                    aria-label={`स्क्रॉल गति ${autoScrollSpeed}x — बदलने के लिए क्लिक करें`}
+                    className="px-2 py-1.5 min-h-[34px] text-[11px] font-mono tabular-nums font-semibold text-[#645B50] hover:text-[#1C1814] border-l border-[#E4DDD1] hover:bg-[#FAF8F4] cursor-pointer"
+                  >
+                    {autoScrollSpeed}x
+                  </button>
+                </div>
+
+                {/* Fullscreen Focus Mode Toggle */}
+                <button
+                  type="button"
+                  onClick={() => setIsFocusMode(true)}
+                  title="एकाग्र पाठ (फ़ुलस्क्रीन मोड) खोलें"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] text-xs font-medium bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 text-[#B83B1D] shrink-0" aria-hidden="true" />
+                  <span>एकाग्र पाठ</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => handleToggleFavorite(activeEntry.id)}
@@ -856,6 +1083,13 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
             )}
           </div>
 
+          {/* Gemini AI Audio Recitation Bar with Synchronized Verse Highlighting */}
+          <BhaktiAudioRecitationBar
+            entry={activeEntry}
+            onActiveLineChange={setActiveAudioLineIdx}
+            onRegisterHandle={handleRegisterRecitation}
+          />
+
           {/* Compact Inline Japa Counter (Mantra entries) */}
           {activeEntry.japaTarget && (
             <div className="px-4 sm:px-6 py-2.5 bg-[#F3EFE7]/75 border-b border-[#E4DDD1] flex flex-wrap items-center justify-between gap-2.5">
@@ -901,42 +1135,93 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
             </div>
           )}
 
-          {/* Serene Archival Reading Body */}
+          {/* Serene Archival Reading Body with Synchronized Line Highlighting */}
           <div className="px-4 sm:px-8 py-6 space-y-5 max-w-3xl mx-auto">
-            {activeEntry.stanzas.map((stanza, idx) => (
-              <div
-                key={idx}
-                className={idx > 0 ? 'pt-4 border-t border-[#E4DDD1]/75' : ''}
-              >
-                {stanza.headingHi && (
-                  <h3 className="mb-2 text-xs font-semibold text-[#B83B1D]">
-                    {stanza.headingHi}
-                  </h3>
-                )}
+            {(() => {
+              let globalLineCursor = 0;
+              return activeEntry.stanzas.map((stanza, idx) => {
+                const stanzaStartIdx = globalLineCursor;
+                globalLineCursor += stanza.lines.length;
+                const stanzaHasActiveLine =
+                  activeAudioLineIdx !== null &&
+                  activeAudioLineIdx >= stanzaStartIdx &&
+                  activeAudioLineIdx < stanzaStartIdx + stanza.lines.length;
 
-                <div
-                  className={`space-y-1 text-[#1C1814] ${
-                    activeEntry.category === 'katha' ||
-                    activeEntry.category === 'pooja'
-                      ? `${verseSizeClass} font-normal`
-                      : `${verseSizeClass} font-display tracking-wide`
-                  }`}
-                >
-                  {stanza.lines.map((line, lineIdx) => (
-                    <p key={lineIdx}>{line}</p>
-                  ))}
-                </div>
+                return (
+                  <div
+                    key={idx}
+                    className={`${
+                      idx > 0 ? 'pt-4 border-t border-[#E4DDD1]/75' : ''
+                    } transition-colors ${
+                      stanzaHasActiveLine ? 'rounded-md' : ''
+                    }`}
+                  >
+                    {stanza.headingHi && (
+                      <h3 className="mb-2 text-xs font-semibold text-[#B83B1D]">
+                        {stanza.headingHi}
+                      </h3>
+                    )}
 
-                {showMeanings && stanza.meaningHi && (
-                  <p className="mt-2.5 pt-2 border-t border-[#E4DDD1]/60 text-xs sm:text-[13px] text-[#645B50] leading-relaxed">
-                    <strong className="text-[#1C1814] font-medium">
-                      भावार्थ:
-                    </strong>{' '}
-                    {stanza.meaningHi}
-                  </p>
-                )}
-              </div>
-            ))}
+                    <div
+                      className={`space-y-1 text-[#1C1814] ${
+                        activeEntry.category === 'katha' ||
+                        activeEntry.category === 'pooja'
+                          ? `${verseSizeClass} font-normal`
+                          : `${verseSizeClass} font-display tracking-wide`
+                      }`}
+                    >
+                      {stanza.lines.map((line, lineIdx) => {
+                        const thisGlobalIdx = stanzaStartIdx + lineIdx;
+                        const isHighlighted = activeAudioLineIdx === thisGlobalIdx;
+                        const canClickSeek =
+                          recitationHandleRef.current?.isLoaded ||
+                          activeAudioLineIdx !== null;
+                        return (
+                          <p
+                            key={lineIdx}
+                            ref={
+                              isHighlighted && !isFocusMode
+                                ? activeLineElRef
+                                : undefined
+                            }
+                            onClick={() => {
+                              if (recitationHandleRef.current?.isLoaded) {
+                                recitationHandleRef.current.seekToGlobalLine(
+                                  thisGlobalIdx
+                                );
+                              }
+                            }}
+                            title={
+                              canClickSeek
+                                ? 'इस पंक्ति से ऑडियो सुनने के लिए क्लिक करें'
+                                : undefined
+                            }
+                            className={`rounded-r transition-all duration-200 ${
+                              canClickSeek ? 'cursor-pointer hover:bg-[#FAF8F4]' : ''
+                            } ${
+                              isHighlighted
+                                ? 'bg-[#FCEEE9] dark:bg-[#2F1E17] border-l-2 border-[#B83B1D] pl-3 -ml-3 py-1 text-[#B83B1D] dark:text-[#F5B097] font-semibold'
+                                : ''
+                            }`}
+                          >
+                            {line}
+                          </p>
+                        );
+                      })}
+                    </div>
+
+                    {showMeanings && stanza.meaningHi && (
+                      <p className="mt-2.5 pt-2 border-t border-[#E4DDD1]/60 text-xs sm:text-[13px] text-[#645B50] leading-relaxed">
+                        <strong className="text-[#1C1814] font-medium">
+                          भावार्थ:
+                        </strong>{' '}
+                        {stanza.meaningHi}
+                      </p>
+                    )}
+                  </div>
+                );
+              });
+            })()}
 
             {(activeEntry.phalaShrutiHi || activeEntry.noteHi) && (
               <div className="pt-4 border-t border-[#E4DDD1] space-y-2.5 text-xs sm:text-[13px] leading-relaxed">
@@ -1014,6 +1299,199 @@ export const BhaktiPoojaSection: React.FC<BhaktiPoojaSectionProps> = ({
               <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
+
+          {/* Fullscreen Focus Mode (एकाग्र पाठ) Overlay */}
+          {isFocusMode && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`एकाग्र पाठ: ${activeEntry.titleHi}`}
+              className="fixed inset-0 z-50 bg-[#FAF8F4] dark:bg-[#14110E] flex flex-col"
+            >
+              <div className="px-4 sm:px-6 py-3 bg-[#FFFFFF] dark:bg-[#1D1814] border-b border-[#E4DDD1] dark:border-[#362E26] flex flex-wrap items-center justify-between gap-2.5">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-[#B83B1D] dark:text-[#E2623D] font-semibold truncate">
+                    एकाग्र पाठ · {activeEntry.deityNameHi}
+                  </p>
+                  <h3 className="font-display text-lg sm:text-xl text-[#1C1814] dark:text-[#F4EFE6] truncate">
+                    {activeEntry.titleHi}
+                  </h3>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <div className="inline-flex items-center border border-[#E4DDD1] dark:border-[#362E26] bg-[#FAF8F4] dark:bg-[#26201A] rounded overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoScrolling((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] text-xs font-medium cursor-pointer whitespace-nowrap ${
+                        isAutoScrolling
+                          ? 'bg-[#B83B1D] text-[#FAF8F4]'
+                          : 'text-[#1C1814] dark:text-[#F4EFE6]'
+                      }`}
+                    >
+                      {isAutoScrolling ? (
+                        <>
+                          <Pause className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>रोकें</span>
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>स्क्रॉल</span>
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAutoScrollSpeed((prev) =>
+                          prev === 0.5 ? 1 : prev === 1 ? 1.5 : 0.5
+                        )
+                      }
+                      className="px-2 py-1.5 min-h-[34px] text-[11px] font-mono tabular-nums font-semibold text-[#645B50] dark:text-[#B8ADA0] border-l border-[#E4DDD1] dark:border-[#362E26] cursor-pointer"
+                    >
+                      {autoScrollSpeed}x
+                    </button>
+                  </div>
+
+                  <div className="inline-flex items-center border border-[#E4DDD1] dark:border-[#362E26] bg-[#FAF8F4] dark:bg-[#26201A] rounded overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFontScale((prev) => (prev === 'lg' ? 'md' : 'sm'))
+                      }
+                      disabled={fontScale === 'sm'}
+                      aria-label="अक्षर छोटे करें"
+                      className="px-2 py-1.5 min-h-[34px] text-xs text-[#1C1814] dark:text-[#F4EFE6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                    <span className="px-1.5 text-[11px] text-[#645B50] dark:text-[#B8ADA0] border-x border-[#E4DDD1] dark:border-[#362E26]">
+                      अ
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFontScale((prev) => (prev === 'sm' ? 'md' : 'lg'))
+                      }
+                      disabled={fontScale === 'lg'}
+                      aria-label="अक्षर बड़े करें"
+                      className="px-2 py-1.5 min-h-[34px] text-xs text-[#1C1814] dark:text-[#F4EFE6] disabled:opacity-35 cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={toggleThemeMode}
+                    aria-label="संध्या / दिवस थीम बदलें"
+                    className="inline-flex items-center justify-center w-[34px] h-[34px] rounded border border-[#E4DDD1] dark:border-[#362E26] bg-[#FAF8F4] dark:bg-[#26201A] text-[#1C1814] dark:text-[#F4EFE6] cursor-pointer"
+                  >
+                    {isDarkMode ? (
+                      <Sun className="w-3.5 h-3.5 text-[#E2B04A]" aria-hidden="true" />
+                    ) : (
+                      <Moon className="w-3.5 h-3.5 text-[#645B50]" aria-hidden="true" />
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsFocusMode(false);
+                      setIsAutoScrolling(false);
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#1C1814] dark:bg-[#F4EFE6] text-[#FAF8F4] dark:text-[#14110E] rounded cursor-pointer whitespace-nowrap"
+                  >
+                    <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>बाहर निकलें</span>
+                  </button>
+                </div>
+              </div>
+
+              <div
+                ref={focusScrollRef}
+                className="flex-1 overflow-y-auto px-5 sm:px-10 py-10"
+              >
+                <div className="max-w-2xl mx-auto space-y-6 pb-28">
+                  {(() => {
+                    let focusLineCursor = 0;
+                    return activeEntry.stanzas.map((stanza, idx) => {
+                      const startIdx = focusLineCursor;
+                      focusLineCursor += stanza.lines.length;
+                      return (
+                        <div
+                          key={idx}
+                          className={
+                            idx > 0
+                              ? 'pt-5 border-t border-[#E4DDD1]/75 dark:border-[#362E26]'
+                              : ''
+                          }
+                        >
+                          {stanza.headingHi && (
+                            <h4 className="mb-2 text-xs font-semibold text-[#B83B1D] dark:text-[#E2623D]">
+                              {stanza.headingHi}
+                            </h4>
+                          )}
+                          <div
+                            className={`space-y-1.5 text-[#1C1814] dark:text-[#F4EFE6] ${
+                              activeEntry.category === 'katha' ||
+                              activeEntry.category === 'pooja'
+                                ? `${verseSizeClass} font-normal`
+                                : `${verseSizeClass} font-display tracking-wide`
+                            }`}
+                          >
+                            {stanza.lines.map((line, lineIdx) => {
+                              const gIdx = startIdx + lineIdx;
+                              const isHighlighted = activeAudioLineIdx === gIdx;
+                              return (
+                                <p
+                                  key={lineIdx}
+                                  ref={
+                                    isHighlighted && isFocusMode
+                                      ? activeLineElRef
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    if (recitationHandleRef.current?.isLoaded) {
+                                      recitationHandleRef.current.seekToGlobalLine(gIdx);
+                                    }
+                                  }}
+                                  className={`rounded-r transition-all duration-200 ${
+                                    isHighlighted
+                                      ? 'bg-[#FCEEE9] dark:bg-[#2F1E17] border-l-2 border-[#B83B1D] pl-3 -ml-3 py-1 text-[#B83B1D] dark:text-[#F5B097] font-semibold'
+                                      : ''
+                                  }`}
+                                >
+                                  {line}
+                                </p>
+                              );
+                            })}
+                          </div>
+                          {showMeanings && stanza.meaningHi && (
+                            <p className="mt-3 pt-2 border-t border-[#E4DDD1]/50 dark:border-[#362E26] text-xs sm:text-sm text-[#645B50] dark:text-[#B8ADA0] leading-relaxed">
+                              <strong className="text-[#1C1814] dark:text-[#F4EFE6] font-medium">
+                                भावार्थ:
+                              </strong>{' '}
+                              {stanza.meaningHi}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    });
+                  })()}
+                  {activeEntry.phalaShrutiHi && (
+                    <p className="pt-5 border-t border-[#E4DDD1] dark:border-[#362E26] text-sm text-[#1C1814] dark:text-[#F4EFE6] leading-relaxed">
+                      <strong className="text-[#B83B1D] dark:text-[#E2623D] font-semibold">
+                        फलश्रुति:
+                      </strong>{' '}
+                      {activeEntry.phalaShrutiHi}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </article>
       ) : groupedDeities.length === 0 ? (
         /* Empty Search / Favorites State */

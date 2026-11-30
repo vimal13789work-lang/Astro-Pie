@@ -2,22 +2,29 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   HeartHandshake,
   Info,
   LayoutGrid,
+  Printer,
   RefreshCw,
   Scale,
+  Share2,
   SlidersHorizontal,
   UserCheck,
+  Users,
 } from 'lucide-react';
 import { CityLocation, INDIAN_CITIES } from '../data/indianCities';
 import {
   AshtakootaItem,
   AshtakootaMilanReport,
   KootaStatus,
+  MilanPersonInput,
   calculateAshtakootaMilan,
 } from '../lib/ashtakootaMilan';
 import { useUserProfile } from '../context/UserProfileContext';
@@ -27,6 +34,25 @@ import { MilanReportSummary } from './MilanReportSummary';
 import { VedicSectionDeepAnalysis } from './VedicSectionDeepAnalysis';
 import { PartnerPowerDominanceCard } from './PartnerPowerDominanceCard';
 import { RelationshipDynamicsCard } from './RelationshipDynamicsCard';
+import { CompatibilityRadarD3Chart } from './CompatibilityRadarD3Chart';
+import { CompatibilityTrendD3Chart } from './CompatibilityTrendD3Chart';
+import { PrintableGrahaDynamicsModal } from './PrintableGrahaDynamicsModal';
+import { RelationshipGuidanceTipsCard } from './RelationshipGuidanceTipsCard';
+import { VedicLifestylePlannerCard } from './VedicLifestylePlannerCard';
+import { CompatibilityHistorySection } from './CompatibilityHistorySection';
+import { CompatibilityMonthlyHeatmap } from './CompatibilityMonthlyHeatmap';
+import { VedicCompatibilityTermsSection } from './VedicCompatibilityTermsSection';
+import { CoupleLifeTurningPointsSection } from './CoupleLifeTurningPointsSection';
+import { DashaEventsCalendarCard } from './DashaEventsCalendarCard';
+import {
+  RecentComparisonPair,
+  SavedPartnerProfile,
+  SavedPartnerProfilesBar,
+} from './SavedPartnerProfilesBar';
+import {
+  CollapsibleSectionAccordion,
+  SlideOverDetailDrawer,
+} from './DetailDisclosureUI';
 
 interface StoredPersonForm {
   name: string;
@@ -41,6 +67,50 @@ interface StoredMilanState {
 }
 
 const STORAGE_MILAN_KEY = 'surya_panchang_guna_milan_v1';
+const STORAGE_RECENT_PAIRS_KEY = 'surya_panchang_recent_comparisons_v1';
+const MAX_RECENT_PAIRS = 10;
+
+function buildRecentPairId(
+  p1: StoredPersonForm,
+  p2: StoredPersonForm
+): string {
+  const norm = (p: StoredPersonForm) =>
+    `${p.name.trim().toLowerCase()}|${p.birthDateStr}|${p.birthTimeStr}|${p.cityId}`;
+  return `${norm(p1)}__${norm(p2)}`;
+}
+
+function loadRecentPairs(): RecentComparisonPair[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_RECENT_PAIRS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is RecentComparisonPair =>
+          Boolean(
+            item &&
+              typeof item === 'object' &&
+              typeof item.id === 'string' &&
+              item.person1 &&
+              typeof item.person1.name === 'string' &&
+              typeof item.person1.birthDateStr === 'string' &&
+              typeof item.person1.birthTimeStr === 'string' &&
+              typeof item.person1.cityId === 'string' &&
+              item.person2 &&
+              typeof item.person2.name === 'string' &&
+              typeof item.person2.birthDateStr === 'string' &&
+              typeof item.person2.birthTimeStr === 'string' &&
+              typeof item.person2.cityId === 'string' &&
+              typeof item.totalObtained === 'number' &&
+              typeof item.percentage === 'number'
+          )
+      )
+      .slice(0, MAX_RECENT_PAIRS);
+  } catch {
+    return [];
+  }
+}
 
 const DEFAULT_MILAN_STATE: StoredMilanState = {
   person1: {
@@ -174,9 +244,16 @@ function buildMilanShareSummary(report: AshtakootaMilanReport): string {
 type KootaFilter = 'all' | 'uttam' | 'attention';
 type CompatibilityView = 'full' | 'ashtakoota' | 'graha-power';
 
-export const KundaliCompatibilitySection: React.FC = () => {
+interface KundaliCompatibilitySectionProps {
+  onOpenMilanShareCard?: (report: AshtakootaMilanReport) => void;
+}
+
+export const KundaliCompatibilitySection: React.FC<
+  KundaliCompatibilitySectionProps
+> = ({ onOpenMilanShareCard }) => {
   const {
     profile,
+    savedProfiles,
     birthCity,
     selectedDate,
     setIsProfileEditorOpen,
@@ -198,6 +275,41 @@ export const KundaliCompatibilitySection: React.FC = () => {
     AshtakootaItem['id'] | null
   >(null);
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied'>('idle');
+  const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
+  const [openAccordions, setOpenAccordions] = useState<{
+    ashtakoota: boolean;
+    grahaPower: boolean;
+    trendsHeatmap: boolean;
+    turningPoints: boolean;
+    guidanceHistory: boolean;
+  }>({
+    ashtakoota: true,
+    grahaPower: false,
+    trendsHeatmap: false,
+    turningPoints: false,
+    guidanceHistory: false,
+  });
+  const [detailDrawerMode, setDetailDrawerMode] = useState<
+    null | 'avakahada-glossary' | { kind: 'koota'; koota: AshtakootaItem }
+  >(null);
+
+  const toggleAccordion = (
+    key: 'ashtakoota' | 'grahaPower' | 'trendsHeatmap' | 'turningPoints' | 'guidanceHistory'
+  ) => {
+    setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const allAccordionsOpen = Object.values(openAccordions).every(Boolean);
+  const handleToggleAllAccordions = () => {
+    const nextVal = !allAccordionsOpen;
+    setOpenAccordions({
+      ashtakoota: nextVal,
+      grahaPower: nextVal,
+      trendsHeatmap: nextVal,
+      turningPoints: nextVal,
+      guidanceHistory: nextVal,
+    });
+  };
   const copyTimerRef = useRef<number | null>(null);
   const processTimerRef = useRef<number | null>(null);
   const refreshBadgeTimerRef = useRef<number | null>(null);
@@ -226,6 +338,10 @@ export const KundaliCompatibilitySection: React.FC = () => {
   }));
   const [isProcessing, setIsProcessing] = useState(false);
   const [justRefreshed, setJustRefreshed] = useState(false);
+  const [recentPairs, setRecentPairs] = useState<RecentComparisonPair[]>(() =>
+    loadRecentPairs()
+  );
+  const lastRecordedPairIdRef = useRef<string | null>(null);
   const [lastProcessedAt, setLastProcessedAt] = useState<string>(() =>
     new Date().toLocaleTimeString('hi-IN', {
       hour: '2-digit',
@@ -291,27 +407,184 @@ export const KundaliCompatibilitySection: React.FC = () => {
     );
   }, [activePerson1Form, formState.person2, processedInputs]);
 
+  const processedPerson1Input: MilanPersonInput = useMemo(
+    () => ({
+      name: processedInputs.person1.name,
+      birthDateStr: processedInputs.person1.birthDateStr,
+      birthTimeStr: processedInputs.person1.birthTimeStr,
+      city: resolveCity(processedInputs.person1.cityId),
+    }),
+    [processedInputs.person1]
+  );
+
+  const processedPerson2Input: MilanPersonInput = useMemo(
+    () => ({
+      name: processedInputs.person2.name,
+      birthDateStr: processedInputs.person2.birthDateStr,
+      birthTimeStr: processedInputs.person2.birthTimeStr,
+      city: resolveCity(processedInputs.person2.cityId),
+    }),
+    [processedInputs.person2]
+  );
+
   const report = useMemo(() => {
     return calculateAshtakootaMilan(
-      {
-        name: processedInputs.person1.name,
-        birthDateStr: processedInputs.person1.birthDateStr,
-        birthTimeStr: processedInputs.person1.birthTimeStr,
-        city: resolveCity(processedInputs.person1.cityId),
-      },
-      {
-        name: processedInputs.person2.name,
-        birthDateStr: processedInputs.person2.birthDateStr,
-        birthTimeStr: processedInputs.person2.birthTimeStr,
-        city: resolveCity(processedInputs.person2.cityId),
-      },
+      processedPerson1Input,
+      processedPerson2Input,
       selectedDate
     );
-  }, [processedInputs, selectedDate]);
+  }, [processedPerson1Input, processedPerson2Input, selectedDate]);
+
+  // Persist recent pairs to localStorage whenever updated
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_RECENT_PAIRS_KEY,
+        JSON.stringify(recentPairs.slice(0, MAX_RECENT_PAIRS))
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [recentPairs]);
+
+  // Automatically record every newly compared partner pair into Compatibility History (max 10)
+  useEffect(() => {
+    const pairId = buildRecentPairId(
+      processedInputs.person1,
+      processedInputs.person2
+    );
+    if (lastRecordedPairIdRef.current === pairId) return;
+    lastRecordedPairIdRef.current = pairId;
+
+    const entry: RecentComparisonPair = {
+      id: pairId,
+      person1: { ...processedInputs.person1 },
+      person2: { ...processedInputs.person2 },
+      totalObtained: report.totalObtained,
+      percentage: report.percentage,
+      verdictLevel: report.verdictLevel,
+      verdictTitleHi: report.verdictTitleHi,
+      manglikCompatible: report.manglikComparison.compatible,
+      person1RashiHi: report.person1.avakahada.janmaRashiHi,
+      person2RashiHi: report.person2.avakahada.janmaRashiHi,
+      comparedAt: Date.now(),
+    };
+
+    setRecentPairs((prev) => {
+      if (
+        prev.length > 0 &&
+        prev[0].id === pairId &&
+        prev[0].totalObtained === entry.totalObtained &&
+        prev[0].verdictTitleHi === entry.verdictTitleHi
+      ) {
+        return prev;
+      }
+      const deduped = prev.filter((item) => item.id !== pairId);
+      return [entry, ...deduped].slice(0, MAX_RECENT_PAIRS);
+    });
+  }, [
+    processedInputs.person1,
+    processedInputs.person2,
+    report.totalObtained,
+    report.percentage,
+    report.verdictLevel,
+    report.verdictTitleHi,
+    report.manglikComparison.compatible,
+    report.person1.avakahada.janmaRashiHi,
+    report.person2.avakahada.janmaRashiHi,
+  ]);
+
+  const handleOneTapCompare = (savedProfile: SavedPartnerProfile) => {
+    const nextPerson2: StoredPersonForm = {
+      name: savedProfile.name,
+      birthDateStr: savedProfile.birthDateStr,
+      birthTimeStr: savedProfile.birthTimeStr,
+      cityId: savedProfile.cityId,
+    };
+    setFormState((prev) => ({ ...prev, person2: nextPerson2 }));
+    setProcessedInputs({
+      person1: { ...activePerson1Form },
+      person2: nextPerson2,
+    });
+    setJustRefreshed(true);
+    setLastProcessedAt(
+      new Date().toLocaleTimeString('hi-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    );
+    if (refreshBadgeTimerRef.current !== null) {
+      window.clearTimeout(refreshBadgeTimerRef.current);
+    }
+    refreshBadgeTimerRef.current = window.setTimeout(() => {
+      setJustRefreshed(false);
+    }, 3500);
+  };
+
+  const handleRestoreRecentPair = (
+    pair: RecentComparisonPair,
+    scrollToResult = false
+  ) => {
+    const centralName = profile.name.trim() || 'व्यक्ति १ (आप)';
+    const matchesCentralProfile =
+      pair.person1.name.trim() === centralName &&
+      pair.person1.birthDateStr === profile.birthDateStr &&
+      pair.person1.birthTimeStr === profile.birthTimeStr &&
+      pair.person1.cityId === profile.cityId;
+
+    setUseCustomPerson1(!matchesCentralProfile);
+    setFormState({
+      person1: { ...pair.person1 },
+      person2: { ...pair.person2 },
+    });
+    setProcessedInputs({
+      person1: { ...pair.person1 },
+      person2: { ...pair.person2 },
+    });
+    lastRecordedPairIdRef.current = pair.id;
+    setRecentPairs((prev) => {
+      const updatedEntry: RecentComparisonPair = {
+        ...pair,
+        comparedAt: Date.now(),
+      };
+      return [updatedEntry, ...prev.filter((item) => item.id !== pair.id)].slice(
+        0,
+        MAX_RECENT_PAIRS
+      );
+    });
+    setJustRefreshed(true);
+    setLastProcessedAt(
+      new Date().toLocaleTimeString('hi-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    );
+    if (scrollToResult) {
+      const panel = document.getElementById('milan-result-panel');
+      panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    if (refreshBadgeTimerRef.current !== null) {
+      window.clearTimeout(refreshBadgeTimerRef.current);
+    }
+    refreshBadgeTimerRef.current = window.setTimeout(() => {
+      setJustRefreshed(false);
+    }, 3500);
+  };
+
+  const handleRemoveHistoryEntry = (entryId: string) => {
+    setRecentPairs((prev) => prev.filter((item) => item.id !== entryId));
+  };
+
+  const handleClearRecentPairs = () => {
+    setRecentPairs([]);
+  };
 
   const handleProcessMatch = () => {
     setIsProcessing(true);
     setJustRefreshed(false);
+    lastRecordedPairIdRef.current = null;
     if (processTimerRef.current !== null) {
       window.clearTimeout(processTimerRef.current);
     }
@@ -386,6 +659,47 @@ export const KundaliCompatibilitySection: React.FC = () => {
     setIsProfileEditorOpen(true);
     const hub = document.getElementById('kundali-dashboard-hub');
     hub?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const handleApplyFamilyMember = (
+    slot: 'person1' | 'person2',
+    member: {
+      name: string;
+      birthDateStr: string;
+      birthTimeStr: string;
+      cityId: string;
+    }
+  ) => {
+    const memberForm: StoredPersonForm = {
+      name: member.name,
+      birthDateStr: member.birthDateStr,
+      birthTimeStr: member.birthTimeStr,
+      cityId: member.cityId,
+    };
+    if (slot === 'person1') {
+      setUseCustomPerson1(true);
+    }
+    const nextState: StoredMilanState =
+      slot === 'person1'
+        ? { person1: memberForm, person2: { ...formState.person2 } }
+        : { person1: { ...activePerson1Form }, person2: memberForm };
+
+    setFormState(nextState);
+    setProcessedInputs(nextState);
+    setJustRefreshed(true);
+    setLastProcessedAt(
+      new Date().toLocaleTimeString('hi-IN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    );
+    if (refreshBadgeTimerRef.current !== null) {
+      window.clearTimeout(refreshBadgeTimerRef.current);
+    }
+    refreshBadgeTimerRef.current = window.setTimeout(() => {
+      setJustRefreshed(false);
+    }, 3500);
   };
 
   const handleSwapPersons = () => {
@@ -564,8 +878,78 @@ export const KundaliCompatibilitySection: React.FC = () => {
               </>
             )}
           </button>
+          {onOpenMilanShareCard && (
+            <button
+              type="button"
+              onClick={() => onOpenMilanShareCard(report)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium bg-[#FAF8F4] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5 text-[#B83B1D] shrink-0" aria-hidden="true" />
+              <span>गुण मिलान कार्ड</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsPdfModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-semibold bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Printer className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>PDF सारांश (Graha Power &amp; Dynamics)</span>
+          </button>
         </div>
       </div>
+
+      {/* Saved Partners & Business Associates Search + One-Tap Compatibility Compare */}
+      <SavedPartnerProfilesBar
+        currentPerson1={activePerson1Form}
+        currentPerson2={formState.person2}
+        referenceDate={selectedDate}
+        onOneTapCompare={handleOneTapCompare}
+        recentPairs={recentPairs}
+        onRestoreRecentPair={handleRestoreRecentPair}
+        onClearRecentPairs={handleClearRecentPairs}
+      />
+
+      {/* Family Kundali Vault 1-Tap Picker Strip */}
+      {savedProfiles.length > 0 && (
+        <div className="mt-4 p-3.5 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#1C1814] shrink-0">
+            <Users className="w-4 h-4 text-[#B83B1D] shrink-0" aria-hidden="true" />
+            <span>परिवार कुंडली कोष से १-टैप मिलान:</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {savedProfiles.map((member) => (
+              <div
+                key={member.id}
+                className="inline-flex items-center gap-1 bg-[#FFFFFF] border border-[#E4DDD1] rounded-md px-2 py-1 text-xs"
+              >
+                <span className="font-medium text-[#1C1814]">
+                  {member.name}{' '}
+                  <span className="text-[10px] text-[#645B50]">
+                    ({member.relationHi})
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleApplyFamilyMember('person1', member)}
+                  title={`${member.name} को व्यक्ति १ के रूप में चुनें`}
+                  className="ml-1 px-1.5 py-0.5 text-[10px] font-semibold bg-[#FAF8F4] hover:bg-[#1C1814] hover:text-[#FAF8F4] text-[#1C1814] border border-[#E4DDD1] rounded transition-colors cursor-pointer"
+                >
+                  व्यक्ति १
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyFamilyMember('person2', member)}
+                  title={`${member.name} को व्यक्ति २ के रूप में चुनें`}
+                  className="px-1.5 py-0.5 text-[10px] font-semibold bg-[#FDF5EC] hover:bg-[#B83B1D] hover:text-[#FAF8F4] text-[#B83B1D] border border-[#E4DDD1] rounded transition-colors cursor-pointer"
+                >
+                  व्यक्ति २
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Two-Column Birth Detail Cards (Person 1 auto-synced by default; Person 2 editable) */}
       <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
@@ -961,28 +1345,28 @@ export const KundaliCompatibilitySection: React.FC = () => {
       {/* Quick Milan Summary: Total Percentage Ring & Top 3 Compatible Gunas */}
       <MilanSummary report={report} onSelectKoota={handleSelectKoota} />
 
-      {/* Compatibility View Switcher: Full Report | Ashtakoota 36-Guna | Graha Power Analysis (Shadbala & Ashtakavarga) */}
-      <div className="mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E4DDD1]">
+      {/* Compact Action Strip: View Focus + Slide-Over Reference Drawer + Expand/Collapse Accordions */}
+      <div className="mt-5 p-3.5 bg-[#FAF8F4] dark:bg-[#26201A] border border-[#E4DDD1] dark:border-[#362E26] rounded-lg flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="कुंडली अनुकूलता दृश्य चयन"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EFE7] border border-[#E4DDD1] rounded-md self-start"
+          className="inline-flex flex-wrap items-center gap-1 p-1 bg-[#F3EFE7] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] rounded-md self-start"
         >
           {(
             [
               {
                 id: 'full' as const,
-                label: 'संपूर्ण रिपोर्ट (Full)',
+                label: 'संपूर्ण रिपोर्ट',
                 icon: LayoutGrid,
               },
               {
                 id: 'ashtakoota' as const,
-                label: 'अष्टकूट ३६-गुण मिलान',
+                label: 'अष्टकूट ३६-गुण',
                 icon: HeartHandshake,
               },
               {
                 id: 'graha-power' as const,
-                label: 'ग्रह शक्ति विश्लेषण (Shadbala & Ashtakavarga)',
+                label: 'ग्रह शक्ति (षड्बल–अष्टकवर्ग)',
                 icon: Scale,
               },
             ] as const
@@ -995,8 +1379,15 @@ export const KundaliCompatibilitySection: React.FC = () => {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => setCompatibilityView(viewTab.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[38px] text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                onClick={() => {
+                  setCompatibilityView(viewTab.id);
+                  if (viewTab.id === 'graha-power') {
+                    setOpenAccordions((prev) => ({ ...prev, grahaPower: true }));
+                  } else {
+                    setOpenAccordions((prev) => ({ ...prev, ashtakoota: true }));
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-semibold rounded transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#1C1814] text-[#FAF8F4]'
                     : 'text-[#645B50] hover:text-[#1C1814]'
@@ -1009,318 +1400,527 @@ export const KundaliCompatibilitySection: React.FC = () => {
           })}
         </div>
 
-        <p className="text-[11px] text-[#645B50]">
-          {compatibilityView === 'graha-power'
-            ? 'षड्बल रूपा व ३३७-बिंदु अष्टकवर्ग से घरेलू व पेशेवर नेतृत्व का केंद्रित विश्लेषण'
-            : compatibilityView === 'ashtakoota'
-            ? '३६-गुण अष्टकूट, रडार ग्राफ़, मंगल मिलान व अवकहड़ा तुलना'
-            : '३६-गुण अष्टकूट मिलान और षड्बल–अष्टकवर्ग ग्रह शक्ति तुलना एक साथ'}
-        </p>
-      </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDetailDrawerMode('avakahada-glossary')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] hover:border-[#B83B1D] text-[#1C1814] dark:text-[#F4EFE6] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[#B83B1D] shrink-0" aria-hidden="true" />
+            <span>अवकहड़ा व कूट शब्दकोश ड्रॉअर</span>
+          </button>
 
-      {/* Executive Milan Report Summary & Strengths/Watch Points (Full or Ashtakoota View) */}
-      {compatibilityView !== 'graha-power' && (
-        <>
-          <MilanReportSummary
-            report={report}
-            lastProcessedAt={lastProcessedAt}
-            justRefreshed={justRefreshed}
-            copyStatus={copyStatus}
-            onCopySummary={() => void handleCopySummary()}
-            onSelectKoota={handleSelectKoota}
-          />
-
-          {/* Strengths & Watch Points Editorial Split */}
-          <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="p-4 sm:p-5 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
-              <h4 className="text-sm font-semibold text-[#1B6B46]">
-                सबल एवं शुभ पक्ष ({report.strengthsHi.length})
-              </h4>
-              {report.strengthsHi.length > 0 ? (
-                <ul className="mt-2.5 space-y-1.5 text-xs text-[#1C1814] leading-relaxed">
-                  {report.strengthsHi.map((line, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <CheckCircle2
-                        className="w-3.5 h-3.5 text-[#1B6B46] mt-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-xs text-[#645B50]">
-                  इस संयोग में अधिकांश कूट मध्यम या विचारणीय श्रेणी में हैं।
-                </p>
-              )}
-            </div>
-
-            <div className="p-4 sm:p-5 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
-              <h4 className="text-sm font-semibold text-[#8A5A12]">
-                ध्यान देने योग्य बिंदु एवं परिहार ({report.watchPointsHi.length})
-              </h4>
-              {report.watchPointsHi.length > 0 ? (
-                <ul className="mt-2.5 space-y-1.5 text-xs text-[#1C1814] leading-relaxed">
-                  {report.watchPointsHi.map((line, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <Info
-                        className="w-3.5 h-3.5 text-[#8A5A12] mt-0.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>{line}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-2 text-xs text-[#1B6B46]">
-                  कोई प्रमुख कूट या मंगल दोष नहीं पाया गया है — सभी प्रमुख बिंदु संतुलित हैं।
-                </p>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Graha Power Analysis View (Shadbala & Ashtakavarga Partner Comparison) + Relationship Dynamics */}
-      {compatibilityView !== 'ashtakoota' && (
-        <>
-          <PartnerPowerDominanceCard
-            person1={report.person1}
-            person2={report.person2}
-            standaloneMode={compatibilityView === 'graha-power'}
-          />
-          <RelationshipDynamicsCard
-            person1={report.person1}
-            person2={report.person2}
-          />
-        </>
-      )}
-
-      {/* 8-Koota Radar, Detailed Koota Cards & Avakahada Table (Full or Ashtakoota View) */}
-      {compatibilityView !== 'graha-power' && (
-        <>
-          <KootaRadarChart
-            kootas={report.kootas}
-            totalObtained={report.totalObtained}
-            percentage={report.percentage}
-            person1Name={report.person1.name}
-            person2Name={report.person2.name}
-          />
-
-          {/* 8-Koota Detailed Breakdown Section Header + Filter Controls */}
-          <div className="mt-8 pt-6 border-t border-[#E4DDD1] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="font-display text-xl text-[#1C1814]">
-                अष्टकूट गुण विवरण (सभी ८ कूट)
-              </h3>
-          <p className="mt-0.5 text-xs text-[#645B50]">
-            प्रत्येक कूट का शास्त्रीय आधार, प्राप्त अंक और सरल हिंदी व्याख्या
-          </p>
-        </div>
-
-        <div
-          role="group"
-          aria-label="कूट फ़िल्टर"
-          className="inline-flex items-center p-1 bg-[#F3EFE7] border border-[#E4DDD1] rounded-md self-start"
-        >
-          {(
-            [
-              { id: 'all' as const, label: `सभी (8)` },
-              { id: 'uttam' as const, label: `उत्तम (${uttamCount})` },
-              { id: 'attention' as const, label: `मध्यम / दोष (${attentionCount})` },
-            ] as const
-          ).map((tab) => {
-            const active = kootaFilter === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setKootaFilter(tab.id)}
-                className={`px-3 py-1.5 min-h-[36px] text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'bg-[#FFFFFF] text-[#B83B1D] shadow-xs'
-                    : 'text-[#645B50] hover:text-[#1C1814]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            onClick={handleToggleAllAccordions}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] hover:border-[#B83B1D] text-[#1C1814] dark:text-[#F4EFE6] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+          >
+            {allAccordionsOpen ? (
+              <>
+                <ChevronsDownUp className="w-3.5 h-3.5 text-[#B83B1D]" aria-hidden="true" />
+                <span>सब समेटें</span>
+              </>
+            ) : (
+              <>
+                <ChevronsUpDown className="w-3.5 h-3.5 text-[#B83B1D]" aria-hidden="true" />
+                <span>सभी ५ खंड खोलें</span>
+              </>
+            )}
+          </button>
         </div>
       </div>
 
-      {/* 8-Koota Grid */}
-      <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredKootas.map((item: AshtakootaItem) => {
-          const style = getKootaStatusStyle(item.status);
-          const pct = Math.round((item.obtained / item.maxPoints) * 100);
+      {/* Collapsible Accordion Workspace Stack */}
+      <div className="mt-5 space-y-4">
+        {/* Accordion 1: Ashtakoota 36-Guna, Radar Charts & 8 Koota Breakdown */}
+        {compatibilityView !== 'graha-power' && (
+          <CollapsibleSectionAccordion
+            id="milan-ashtakoota-accordion"
+            titleHi="१. अष्टकूट ३६-गुण, रडार विश्लेषण व ८-कूट विवरण"
+            subtitleHi="समग्र अनुकूलता रडार, सबल पक्ष, परिहार बिंदु व सभी ८ कूट कार्ड (क्लिक करके ड्रॉअर देखें)"
+            metricSummaryHi={`${formatScoreNum(report.totalObtained)}/36 (${report.percentage}%)`}
+            isOpen={openAccordions.ashtakoota}
+            onToggle={() => toggleAccordion('ashtakoota')}
+          >
+            <div className="space-y-6">
+              <MilanReportSummary
+                report={report}
+                lastProcessedAt={lastProcessedAt}
+                justRefreshed={justRefreshed}
+                copyStatus={copyStatus}
+                onCopySummary={() => void handleCopySummary()}
+                onSelectKoota={handleSelectKoota}
+              />
 
-          const isHighlighted = highlightedKootaId === item.id;
-
-          return (
-            <article
-              key={item.id}
-              id={`koota-card-${item.id}`}
-              className={`p-5 bg-[#FFFFFF] border rounded-lg flex flex-col justify-between scroll-mt-24 transition-colors ${
-                isHighlighted
-                  ? 'border-[#B83B1D] bg-[#FDF8F5]'
-                  : style.borderClass
-              }`}
-            >
-              <div>
-                {/* Header Row */}
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-[#645B50] font-mono tabular-nums">
-                      0{item.order}. {item.domainHi}
+              {/* Strengths & Watch Points Editorial Split */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="p-4 sm:p-5 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
+                  <h4 className="text-sm font-semibold text-[#1B6B46]">
+                    सबल एवं शुभ पक्ष ({report.strengthsHi.length})
+                  </h4>
+                  {report.strengthsHi.length > 0 ? (
+                    <ul className="mt-2.5 space-y-1.5 text-xs text-[#1C1814] leading-relaxed">
+                      {report.strengthsHi.map((line, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <CheckCircle2
+                            className="w-3.5 h-3.5 text-[#1B6B46] mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#645B50]">
+                      इस संयोग में अधिकांश कूट मध्यम या विचारणीय श्रेणी में हैं।
                     </p>
-                    <h4 className="mt-0.5 font-display text-lg text-[#1C1814]">
-                      {item.nameHi}
-                    </h4>
-                  </div>
+                  )}
+                </div>
 
-                  <div className="text-right shrink-0">
-                    <p className="font-mono text-base font-bold tabular-nums text-[#1C1814]">
-                      {formatScoreNum(item.obtained)}
-                      <span className="text-xs font-normal text-[#645B50]">
-                        {' '}
-                        / {item.maxPoints}
-                      </span>
+                <div className="p-4 sm:p-5 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
+                  <h4 className="text-sm font-semibold text-[#8A5A12]">
+                    ध्यान देने योग्य बिंदु एवं परिहार ({report.watchPointsHi.length})
+                  </h4>
+                  {report.watchPointsHi.length > 0 ? (
+                    <ul className="mt-2.5 space-y-1.5 text-xs text-[#1C1814] leading-relaxed">
+                      {report.watchPointsHi.map((line, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Info
+                            className="w-3.5 h-3.5 text-[#8A5A12] mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#1B6B46]">
+                      कोई प्रमुख कूट या मंगल दोष नहीं पाया गया है — सभी प्रमुख बिंदु संतुलित हैं।
                     </p>
-                    <div
-                      className={`mt-0.5 inline-flex items-center gap-1 text-xs font-semibold ${style.textClass}`}
-                    >
-                      {renderStatusIcon(item.status)}
-                      <span>{item.statusLabelHi}</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
-
-                {/* Proportional Score Bar */}
-                <div className="mt-3 w-full h-1.5 bg-[#F3EFE7] rounded-full overflow-hidden">
-                  <div
-                    className="h-full rounded-full"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: style.barHex,
-                    }}
-                  />
-                </div>
-
-                {/* Person 1 vs Person 2 Attribute Pair */}
-                <div className="mt-3 py-2 px-3 bg-[#FAF8F4] border border-[#E4DDD1] rounded text-xs text-[#1C1814] flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <span className="text-[#645B50]">{report.person1.name}:</span>{' '}
-                    <strong className="font-medium">{item.person1ValueHi}</strong>
-                  </span>
-                  <span className="text-[#645B50]" aria-hidden="true">
-                    ↔
-                  </span>
-                  <span>
-                    <span className="text-[#645B50]">{report.person2.name}:</span>{' '}
-                    <strong className="font-medium">{item.person2ValueHi}</strong>
-                  </span>
-                </div>
-
-                {/* Plain-Hindi Explanation */}
-                <p className="mt-3 text-xs sm:text-sm text-[#645B50] leading-relaxed">
-                  {item.explanationHi}
-                </p>
-
-                {/* Classical Parihar / Cancellation Note if present */}
-                {item.pariharNoteHi && (
-                  <p className="mt-2.5 pt-2.5 border-t border-[#E4DDD1] text-xs text-[#1B6B46] leading-relaxed">
-                    {item.pariharNoteHi}
-                  </p>
-                )}
               </div>
-            </article>
-          );
-        })}
+
+              {/* Holistic D3 Radar + 8-Koota Radar */}
+              <CompatibilityRadarD3Chart report={report} />
+
+              <KootaRadarChart
+                kootas={report.kootas}
+                totalObtained={report.totalObtained}
+                percentage={report.percentage}
+                person1Name={report.person1.name}
+                person2Name={report.person2.name}
+              />
+
+              {/* 8-Koota Detailed Breakdown Section Header + Filter Controls */}
+              <div className="pt-5 border-t border-[#E4DDD1] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h4 className="font-display text-xl text-[#1C1814]">
+                    अष्टकूट गुण विवरण (सभी ८ कूट)
+                  </h4>
+                  <p className="mt-0.5 text-xs text-[#645B50]">
+                    किसी भी कूट कार्ड पर “विस्तृत ड्रॉअर” दबाकर शांत दृश्य में व्याख्या पढ़ें
+                  </p>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="कूट फ़िल्टर"
+                  className="inline-flex items-center p-1 bg-[#F3EFE7] border border-[#E4DDD1] rounded-md self-start"
+                >
+                  {(
+                    [
+                      { id: 'all' as const, label: `सभी (8)` },
+                      { id: 'uttam' as const, label: `उत्तम (${uttamCount})` },
+                      {
+                        id: 'attention' as const,
+                        label: `मध्यम / दोष (${attentionCount})`,
+                      },
+                    ] as const
+                  ).map((tab) => {
+                    const active = kootaFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setKootaFilter(tab.id)}
+                        className={`px-3 py-1.5 min-h-[34px] text-xs font-medium rounded transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[#FFFFFF] text-[#B83B1D] shadow-xs'
+                            : 'text-[#645B50] hover:text-[#1C1814]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 8-Koota Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredKootas.map((item: AshtakootaItem) => {
+                  const style = getKootaStatusStyle(item.status);
+                  const pct = Math.round((item.obtained / item.maxPoints) * 100);
+                  const isHighlighted = highlightedKootaId === item.id;
+
+                  return (
+                    <article
+                      key={item.id}
+                      id={`koota-card-${item.id}`}
+                      className={`p-4 sm:p-5 bg-[#FFFFFF] border rounded-lg flex flex-col justify-between scroll-mt-24 transition-colors ${
+                        isHighlighted
+                          ? 'border-[#B83B1D] bg-[#FDF8F5]'
+                          : style.borderClass
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-xs text-[#645B50] font-mono tabular-nums">
+                              0{item.order}. {item.domainHi}
+                            </p>
+                            <h5 className="mt-0.5 font-display text-lg text-[#1C1814]">
+                              {item.nameHi}
+                            </h5>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <p className="font-mono text-base font-bold tabular-nums text-[#1C1814]">
+                              {formatScoreNum(item.obtained)}
+                              <span className="text-xs font-normal text-[#645B50]">
+                                {' '}
+                                / {item.maxPoints}
+                              </span>
+                            </p>
+                            <div
+                              className={`mt-0.5 inline-flex items-center gap-1 text-xs font-semibold ${style.textClass}`}
+                            >
+                              {renderStatusIcon(item.status)}
+                              <span>{item.statusLabelHi}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 w-full h-1.5 bg-[#F3EFE7] rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${pct}%`,
+                              backgroundColor: style.barHex,
+                            }}
+                          />
+                        </div>
+
+                        <div className="mt-3 py-2 px-3 bg-[#FAF8F4] border border-[#E4DDD1] rounded text-xs text-[#1C1814] flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            <span className="text-[#645B50]">{report.person1.name}:</span>{' '}
+                            <strong className="font-medium">{item.person1ValueHi}</strong>
+                          </span>
+                          <span className="text-[#645B50]" aria-hidden="true">
+                            ↔
+                          </span>
+                          <span>
+                            <span className="text-[#645B50]">{report.person2.name}:</span>{' '}
+                            <strong className="font-medium">{item.person2ValueHi}</strong>
+                          </span>
+                        </div>
+
+                        <p className="mt-2.5 text-xs text-[#645B50] leading-relaxed line-clamp-2">
+                          {item.explanationHi}
+                        </p>
+                      </div>
+
+                      <div className="mt-3 pt-2.5 border-t border-[#E4DDD1] flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-[#1B6B46] truncate">
+                          {item.pariharNoteHi ? 'शास्त्रीय परिहार उपलब्ध' : 'कूट मानक विवरण'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDetailDrawerMode({ kind: 'koota', koota: item })
+                          }
+                          className="text-xs font-medium text-[#B83B1D] hover:underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                        >
+                          विस्तृत ड्रॉअर →
+                        </button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {filteredKootas.length === 0 && (
+                <p className="text-sm text-[#645B50] text-center py-6 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
+                  चयनित फ़िल्टर में कोई कूट उपलब्ध नहीं है।
+                </p>
+              )}
+            </div>
+          </CollapsibleSectionAccordion>
+        )}
+
+        {/* Accordion 2: Graha Power (Shadbala & Ashtakavarga) & Relationship Dynamics */}
+        {compatibilityView !== 'ashtakoota' && (
+          <CollapsibleSectionAccordion
+            id="partner-power-dominance-accordion"
+            titleHi="२. ग्रह शक्ति (षड्बल–अष्टकवर्ग) व दांपत्य संतुलन"
+            subtitleHi="घरेलू व पेशेवर नेतृत्व संतुलन, वित्त, स्वास्थ्य और निर्णय गतिशीलता"
+            isOpen={openAccordions.grahaPower}
+            onToggle={() => toggleAccordion('grahaPower')}
+          >
+            <div className="space-y-6">
+              <PartnerPowerDominanceCard
+                person1={report.person1}
+                person2={report.person2}
+                standaloneMode={compatibilityView === 'graha-power'}
+              />
+              <RelationshipDynamicsCard
+                person1={report.person1}
+                person2={report.person2}
+              />
+            </div>
+          </CollapsibleSectionAccordion>
+        )}
+
+        {/* Accordion 3: D3 Compatibility Trend & Monthly Heatmap */}
+        <CollapsibleSectionAccordion
+          id="milan-trends-heatmap-accordion"
+          titleHi="३. समय-प्रवृत्ति (D3 Trend) व मासिक अनुकूलता हीटमैप"
+          subtitleHi="गोचर आधारित दीर्घकालिक अनुकूलता ग्राफ़ और दैनिक मासिक तालिका"
+          isOpen={openAccordions.trendsHeatmap}
+          onToggle={() => toggleAccordion('trendsHeatmap')}
+        >
+          <div className="space-y-6">
+            <CompatibilityTrendD3Chart
+              person1Input={processedPerson1Input}
+              person2Input={processedPerson2Input}
+              currentReport={report}
+              referenceDate={selectedDate}
+            />
+            <CompatibilityMonthlyHeatmap
+              report={report}
+              person1BirthDate={processedInputs.person1.birthDateStr}
+              person2BirthDate={processedInputs.person2.birthDateStr}
+              referenceCity={birthCity}
+              referenceDate={selectedDate}
+            />
+          </div>
+        </CollapsibleSectionAccordion>
+
+        {/* Accordion 4: Couple Life Turning Points & Joint Dasha Events Calendar */}
+        <CollapsibleSectionAccordion
+          id="milan-turning-points-accordion"
+          titleHi="४. युगल जीवन मोड़ व संयुक्त विंशोत्तरी दशा कैलेंडर"
+          subtitleHi="दोनों साथियों के आगामी दशा परिवर्तन और प्रमुख संयुक्त गोचर संधियाँ"
+          isOpen={openAccordions.turningPoints}
+          onToggle={() => toggleAccordion('turningPoints')}
+        >
+          <div className="space-y-6">
+            <CoupleLifeTurningPointsSection
+              report={report}
+              person1Input={processedPerson1Input}
+              person2Input={processedPerson2Input}
+              referenceCity={birthCity}
+              referenceDate={selectedDate}
+            />
+            <DashaEventsCalendarCard
+              report={report}
+              person1Input={processedPerson1Input}
+              person2Input={processedPerson2Input}
+              referenceDate={selectedDate}
+            />
+          </div>
+        </CollapsibleSectionAccordion>
+
+        {/* Accordion 5: Relationship Guidance, Lifestyle Planner & History */}
+        <CollapsibleSectionAccordion
+          id="milan-guidance-history-accordion"
+          titleHi="५. वैदिक उपाय, साप्ताहिक जीवनशैली योजना व पूर्व मिलान इतिहास"
+          subtitleHi="संवाद सुझाव, शुभ साप्ताहिक दिन, हाल के १० मिलान और गहन वैदिक समीक्षा"
+          metricSummaryHi={
+            recentPairs.length > 0 ? `${recentPairs.length} सहेजे` : undefined
+          }
+          isOpen={openAccordions.guidanceHistory}
+          onToggle={() => toggleAccordion('guidanceHistory')}
+        >
+          <div className="space-y-6">
+            <RelationshipGuidanceTipsCard report={report} />
+            <VedicLifestylePlannerCard report={report} />
+            <CompatibilityHistorySection
+              entries={recentPairs}
+              currentPerson1={processedInputs.person1}
+              currentPerson2={processedInputs.person2}
+              onCompareAgain={(entry) => handleRestoreRecentPair(entry, true)}
+              onRemoveEntry={handleRemoveHistoryEntry}
+              onClearHistory={handleClearRecentPairs}
+            />
+            <VedicSectionDeepAnalysis sectionId="kundali-milan" variant="embedded" />
+          </div>
+        </CollapsibleSectionAccordion>
       </div>
 
-      {filteredKootas.length === 0 && (
-        <p className="mt-4 text-sm text-[#645B50] text-center py-6 bg-[#FAF8F4] border border-[#E4DDD1] rounded-lg">
-          चयनित फ़िल्टर में कोई कूट उपलब्ध नहीं है।
-        </p>
-      )}
+      {/* Slide-Over Detail Drawer: Individual Koota OR Avakahada Comparison + Vedic Glossary */}
+      <SlideOverDetailDrawer
+        isOpen={detailDrawerMode !== null}
+        onClose={() => setDetailDrawerMode(null)}
+        kickerHi={
+          detailDrawerMode === 'avakahada-glossary'
+            ? 'अवकहड़ा तुलना व शास्त्रीय शब्दकोश'
+            : detailDrawerMode
+            ? `अष्टकूट विवरण · 0${detailDrawerMode.koota.order} · ${detailDrawerMode.koota.domainHi}`
+            : undefined
+        }
+        titleHi={
+          detailDrawerMode === 'avakahada-glossary'
+            ? `${report.person1.name} × ${report.person2.name}`
+            : detailDrawerMode
+            ? `${detailDrawerMode.koota.nameHi} (${formatScoreNum(detailDrawerMode.koota.obtained)} / ${detailDrawerMode.koota.maxPoints})`
+            : ''
+        }
+        subtitleHi={
+          detailDrawerMode === 'avakahada-glossary'
+            ? 'दोनों कुंडलियों के अवकहड़ा घटक और ८ कूटों की सरल वैदिक परिभाषा'
+            : detailDrawerMode
+            ? `${detailDrawerMode.koota.statusLabelHi} · ${detailDrawerMode.koota.person1ValueHi} ↔ ${detailDrawerMode.koota.person2ValueHi}`
+            : undefined
+        }
+      >
+        {detailDrawerMode && detailDrawerMode !== 'avakahada-glossary' && (
+          <div className="space-y-4 text-sm text-[#1C1814] dark:text-[#F4EFE6]">
+            <div className="p-4 rounded-md bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs text-[#645B50] dark:text-[#B8ADA0]">
+                  {report.person1.name}
+                </p>
+                <p className="font-semibold mt-0.5">
+                  {detailDrawerMode.koota.person1ValueHi}
+                </p>
+              </div>
+              <span className="text-[#645B50]" aria-hidden="true">
+                ↔
+              </span>
+              <div className="text-right">
+                <p className="text-xs text-[#645B50] dark:text-[#B8ADA0]">
+                  {report.person2.name}
+                </p>
+                <p className="font-semibold mt-0.5">
+                  {detailDrawerMode.koota.person2ValueHi}
+                </p>
+              </div>
+            </div>
 
-      {/* Side-by-Side Avakahada & Kundali Comparison Table */}
-      <div className="mt-8 pt-6 border-t border-[#E4DDD1]">
-        <h3 className="font-display text-xl text-[#1C1814]">
-          अवकहड़ा एवं जन्म विवरण तुलना तालिका
-        </h3>
-        <p className="mt-0.5 text-xs text-[#645B50]">
-          दोनों व्यक्तियों की लग्न, चन्द्र राशि, नक्षत्र और अष्टकूट घटकों का सीधा तुलनात्मक विवरण
-        </p>
+            <div className="p-4 rounded-md bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] space-y-1.5">
+              <p className="text-xs font-semibold text-[#B83B1D] dark:text-[#E2623D]">
+                शास्त्रीय फल व व्यावहारिक अर्थ
+              </p>
+              <p className="leading-relaxed">
+                {detailDrawerMode.koota.explanationHi}
+              </p>
+            </div>
 
-        <div className="mt-4 overflow-x-auto border border-[#E4DDD1] rounded-lg">
-          <table className="w-full text-left border-collapse text-xs sm:text-sm">
-            <thead>
-              <tr className="bg-[#F3EFE7] border-b border-[#E4DDD1] text-[#645B50]">
-                <th className="py-3 px-4 font-semibold">ज्योतिषीय घटक</th>
-                <th className="py-3 px-4 font-semibold text-[#1C1814]">
-                  {report.person1.name} (वर)
-                </th>
-                <th className="py-3 px-4 font-semibold text-[#1C1814]">
-                  {report.person2.name} (वधू)
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E4DDD1] bg-[#FFFFFF]">
-              {[
-                {
-                  label: 'जन्म लग्न',
-                  v1: `${report.person1.lagnaRashiNameHi} (${report.person1.avakahada.lagnaLordHi})`,
-                  v2: `${report.person2.lagnaRashiNameHi} (${report.person2.avakahada.lagnaLordHi})`,
-                },
-                {
-                  label: 'चन्द्र राशि (राशि स्वामी)',
-                  v1: `${report.person1.avakahada.janmaRashiHi} (${report.person1Meta.rashiLordHi})`,
-                  v2: `${report.person2.avakahada.janmaRashiHi} (${report.person2Meta.rashiLordHi})`,
-                },
-                {
-                  label: 'जन्म नक्षत्र व चरण',
-                  v1: `${report.person1.avakahada.janmaNakshatraHi} · चरण ${report.person1.avakahada.janmaPada}`,
-                  v2: `${report.person2.avakahada.janmaNakshatraHi} · चरण ${report.person2.avakahada.janmaPada}`,
-                },
-                {
-                  label: 'वर्ण / वश्य',
-                  v1: `${report.person1Meta.varnaHi} · ${report.person1Meta.vashyaHi}`,
-                  v2: `${report.person2Meta.varnaHi} · ${report.person2Meta.vashyaHi}`,
-                },
-                {
-                  label: 'योनि / गण',
-                  v1: `${report.person1Meta.yoniHi} · ${report.person1Meta.ganaHi} गण`,
-                  v2: `${report.person2Meta.yoniHi} · ${report.person2Meta.ganaHi} गण`,
-                },
-                {
-                  label: 'नाड़ी',
-                  v1: report.person1Meta.nadiHi,
-                  v2: report.person2Meta.nadiHi,
-                },
-                {
-                  label: 'मंगल स्थिति',
-                  v1: report.manglikComparison.person1StatusHi,
-                  v2: report.manglikComparison.person2StatusHi,
-                },
-              ].map((row) => (
-                <tr key={row.label} className="hover:bg-[#FAF8F4] transition-colors">
-                  <td className="py-2.5 px-4 font-medium text-[#645B50]">
-                    {row.label}
-                  </td>
-                  <td className="py-2.5 px-4 text-[#1C1814]">{row.v1}</td>
-                  <td className="py-2.5 px-4 text-[#1C1814]">{row.v2}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-        </>
-      )}
+            {detailDrawerMode.koota.pariharNoteHi && (
+              <div className="p-4 rounded-md bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#1B6B46]/40 space-y-1.5">
+                <p className="text-xs font-semibold text-[#1B6B46] dark:text-[#45C486]">
+                  शास्त्रीय परिहार / दोष-शांति बिंदु
+                </p>
+                <p className="leading-relaxed">
+                  {detailDrawerMode.koota.pariharNoteHi}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
 
-      <VedicSectionDeepAnalysis sectionId="kundali-milan" variant="embedded" />
+        {detailDrawerMode === 'avakahada-glossary' && (
+          <div className="space-y-6">
+            <div className="overflow-x-auto border border-[#E4DDD1] dark:border-[#362E26] rounded-lg">
+              <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                  <tr className="bg-[#F3EFE7] dark:bg-[#26201A] border-b border-[#E4DDD1] dark:border-[#362E26] text-[#645B50] dark:text-[#B8ADA0]">
+                    <th className="py-3 px-4 font-semibold">ज्योतिषीय घटक</th>
+                    <th className="py-3 px-4 font-semibold text-[#1C1814] dark:text-[#F4EFE6]">
+                      {report.person1.name}
+                    </th>
+                    <th className="py-3 px-4 font-semibold text-[#1C1814] dark:text-[#F4EFE6]">
+                      {report.person2.name}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E4DDD1] dark:divide-[#362E26] bg-[#FFFFFF] dark:bg-[#1D1814]">
+                  {[
+                    {
+                      label: 'जन्म लग्न',
+                      v1: `${report.person1.lagnaRashiNameHi} (${report.person1.avakahada.lagnaLordHi})`,
+                      v2: `${report.person2.lagnaRashiNameHi} (${report.person2.avakahada.lagnaLordHi})`,
+                    },
+                    {
+                      label: 'चन्द्र राशि (स्वामी)',
+                      v1: `${report.person1.avakahada.janmaRashiHi} (${report.person1Meta.rashiLordHi})`,
+                      v2: `${report.person2.avakahada.janmaRashiHi} (${report.person2Meta.rashiLordHi})`,
+                    },
+                    {
+                      label: 'जन्म नक्षत्र व चरण',
+                      v1: `${report.person1.avakahada.janmaNakshatraHi} · चरण ${report.person1.avakahada.janmaPada}`,
+                      v2: `${report.person2.avakahada.janmaNakshatraHi} · चरण ${report.person2.avakahada.janmaPada}`,
+                    },
+                    {
+                      label: 'वर्ण / वश्य',
+                      v1: `${report.person1Meta.varnaHi} · ${report.person1Meta.vashyaHi}`,
+                      v2: `${report.person2Meta.varnaHi} · ${report.person2Meta.vashyaHi}`,
+                    },
+                    {
+                      label: 'योनि / गण',
+                      v1: `${report.person1Meta.yoniHi} · ${report.person1Meta.ganaHi} गण`,
+                      v2: `${report.person2Meta.yoniHi} · ${report.person2Meta.ganaHi} गण`,
+                    },
+                    {
+                      label: 'नाड़ी',
+                      v1: report.person1Meta.nadiHi,
+                      v2: report.person2Meta.nadiHi,
+                    },
+                    {
+                      label: 'मंगल स्थिति',
+                      v1: report.manglikComparison.person1StatusHi,
+                      v2: report.manglikComparison.person2StatusHi,
+                    },
+                  ].map((row) => (
+                    <tr
+                      key={row.label}
+                      className="hover:bg-[#FAF8F4] dark:hover:bg-[#26201A] transition-colors"
+                    >
+                      <td className="py-2.5 px-4 font-medium text-[#645B50] dark:text-[#B8ADA0]">
+                        {row.label}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#1C1814] dark:text-[#F4EFE6]">
+                        {row.v1}
+                      </td>
+                      <td className="py-2.5 px-4 text-[#1C1814] dark:text-[#F4EFE6]">
+                        {row.v2}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <VedicCompatibilityTermsSection
+              report={report}
+              onSelectKoota={(kootaId) => {
+                setDetailDrawerMode(null);
+                setOpenAccordions((prev) => ({ ...prev, ashtakoota: true }));
+                handleSelectKoota(kootaId);
+              }}
+            />
+          </div>
+        )}
+      </SlideOverDetailDrawer>
+
+      {/* Printable A4 PDF Summary Modal (Graha Power Analysis & Relationship Dynamics) */}
+      <PrintableGrahaDynamicsModal
+        isOpen={isPdfModalOpen}
+        onClose={() => setIsPdfModalOpen(false)}
+        report={report}
+      />
     </section>
   );
 };

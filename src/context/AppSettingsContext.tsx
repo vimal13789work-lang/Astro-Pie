@@ -26,8 +26,10 @@ import {
   HomepageBlockId,
   mergeHomepageConfig,
 } from '../types/homepageConfig';
+import { AppLanguageMode } from '../lib/i18n';
 
 export type AppConnectionMode = 'offline' | 'online';
+export type AppThemeMode = 'light' | 'dark';
 
 export interface AppConnectionSettings {
   mode: AppConnectionMode;
@@ -39,12 +41,35 @@ export interface AppConnectionSettings {
 }
 
 const STORAGE_APP_SETTINGS_KEY = 'surya_panchang_app_settings_v1';
-const STORAGE_HOMEPAGE_CONFIG_KEY = 'surya_panchang_homepage_config_v1';
+const STORAGE_HOMEPAGE_CONFIG_KEY = 'surya_panchang_homepage_config_v2';
+const STORAGE_LEGACY_HOMEPAGE_KEY = 'surya_panchang_homepage_config_v1';
+const STORAGE_THEME_KEY = 'surya_panchang_theme_v1';
+const STORAGE_LANGUAGE_KEY = 'surya_panchang_language_v1';
 
 const DEFAULT_SETTINGS: AppConnectionSettings = {
   mode: 'offline',
   onlineManualOnly: false,
 };
+
+function loadInitialTheme(): AppThemeMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_THEME_KEY);
+    if (raw === 'dark' || raw === 'light') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'light';
+}
+
+function loadInitialLanguage(): AppLanguageMode {
+  try {
+    const raw = localStorage.getItem(STORAGE_LANGUAGE_KEY);
+    if (raw === 'hi' || raw === 'en' || raw === 'hinglish') return raw;
+  } catch {
+    // Ignore storage errors
+  }
+  return 'hi';
+}
 
 function loadAppSettings(): AppConnectionSettings {
   try {
@@ -70,11 +95,21 @@ function saveAppSettings(settings: AppConnectionSettings): void {
 
 function loadHomepageConfig(): HomepageBlockConfigItem[] {
   try {
-    const raw = localStorage.getItem(STORAGE_HOMEPAGE_CONFIG_KEY);
-    if (!raw) return DEFAULT_HOMEPAGE_CONFIG;
-    return mergeHomepageConfig(JSON.parse(raw));
+    const rawV2 = localStorage.getItem(STORAGE_HOMEPAGE_CONFIG_KEY);
+    if (rawV2) {
+      return mergeHomepageConfig(JSON.parse(rawV2));
+    }
+    // Preserve legacy user configuration only if the user explicitly enabled at least 1 block
+    const rawLegacy = localStorage.getItem(STORAGE_LEGACY_HOMEPAGE_KEY);
+    if (rawLegacy) {
+      const mergedLegacy = mergeHomepageConfig(JSON.parse(rawLegacy));
+      if (mergedLegacy.some((b) => b.enabled)) {
+        return mergedLegacy;
+      }
+    }
+    return DEFAULT_HOMEPAGE_CONFIG.map((item) => ({ ...item }));
   } catch {
-    return DEFAULT_HOMEPAGE_CONFIG;
+    return DEFAULT_HOMEPAGE_CONFIG.map((item) => ({ ...item }));
   }
 }
 
@@ -92,6 +127,13 @@ interface AppSettingsContextValue {
   isOnline: boolean;
   setMode: (mode: AppConnectionMode) => void;
   setOnlineManualOnly: (manualOnly: boolean) => void;
+  themeMode: AppThemeMode;
+  isDarkMode: boolean;
+  setThemeMode: (theme: AppThemeMode) => void;
+  toggleThemeMode: () => void;
+  languageMode: AppLanguageMode;
+  setLanguageMode: (lang: AppLanguageMode) => void;
+  cycleLanguageMode: () => void;
   cacheStats: OfflineCacheStats;
   refreshCacheStats: () => void;
   clearCache: (namespace?: CacheNamespace) => void;
@@ -128,6 +170,12 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({
   const [settings, setSettings] = useState<AppConnectionSettings>(() =>
     loadAppSettings()
   );
+  const [themeMode, setThemeModeState] = useState<AppThemeMode>(() =>
+    loadInitialTheme()
+  );
+  const [languageMode, setLanguageModeState] = useState<AppLanguageMode>(() =>
+    loadInitialLanguage()
+  );
   const [homepageConfig, setHomepageConfig] = useState<HomepageBlockConfigItem[]>(
     () => loadHomepageConfig()
   );
@@ -143,8 +191,37 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({
   }, [settings]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (themeMode === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute(
+        'content',
+        themeMode === 'dark' ? '#14110E' : '#FAF8F4'
+      );
+    }
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, themeMode);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [themeMode]);
+
+  useEffect(() => {
     saveHomepageConfig(homepageConfig);
   }, [homepageConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_LANGUAGE_KEY, languageMode);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [languageMode]);
 
   const setMode = useCallback((mode: AppConnectionMode) => {
     setSettings((prev) => ({ ...prev, mode }));
@@ -152,6 +229,24 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({
 
   const setOnlineManualOnly = useCallback((onlineManualOnly: boolean) => {
     setSettings((prev) => ({ ...prev, onlineManualOnly }));
+  }, []);
+
+  const setThemeMode = useCallback((theme: AppThemeMode) => {
+    setThemeModeState(theme);
+  }, []);
+
+  const toggleThemeMode = useCallback(() => {
+    setThemeModeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
+
+  const setLanguageMode = useCallback((lang: AppLanguageMode) => {
+    setLanguageModeState(lang);
+  }, []);
+
+  const cycleLanguageMode = useCallback(() => {
+    setLanguageModeState((prev) =>
+      prev === 'hi' ? 'hinglish' : prev === 'hinglish' ? 'en' : 'hi'
+    );
   }, []);
 
   const refreshCacheStats = useCallback(() => {
@@ -250,6 +345,13 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({
       isOnline: settings.mode === 'online',
       setMode,
       setOnlineManualOnly,
+      themeMode,
+      isDarkMode: themeMode === 'dark',
+      setThemeMode,
+      toggleThemeMode,
+      languageMode,
+      setLanguageMode,
+      cycleLanguageMode,
       cacheStats,
       refreshCacheStats,
       clearCache,
@@ -269,6 +371,12 @@ export const AppSettingsProvider: React.FC<AppSettingsProviderProps> = ({
       settings,
       setMode,
       setOnlineManualOnly,
+      themeMode,
+      setThemeMode,
+      toggleThemeMode,
+      languageMode,
+      setLanguageMode,
+      cycleLanguageMode,
       cacheStats,
       refreshCacheStats,
       clearCache,

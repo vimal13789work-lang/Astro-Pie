@@ -3,9 +3,11 @@ import {
   ArrowRight,
   Bell,
   BellOff,
+  CalendarPlus,
   Check,
   Clock,
   Compass,
+  Download,
   Orbit,
   Send,
   ShieldAlert,
@@ -28,6 +30,10 @@ import {
   AstroLeadDays,
   AstroTransitionAlert,
 } from '../lib/astroAlerts';
+import {
+  buildAstroAlertsIcsContent,
+  downloadIcsFile,
+} from '../lib/icsExporter';
 import { useUserProfile } from '../context/UserProfileContext';
 
 interface NotificationSectionProps {
@@ -93,6 +99,29 @@ export const NotificationSection: React.FC<NotificationSectionProps> = ({
 }) => {
   const { profile, kundali, dasha } = useUserProfile();
   const [astroPreviewKind, setAstroPreviewKind] = useState<'gochar' | 'dasha'>('gochar');
+  const [exportedAlertKey, setExportedAlertKey] = useState<string | null>(null);
+
+  const handleExportAllAstroAlertsIcs = () => {
+    if (astroAlerts.allUpcoming.length === 0) return;
+    const ics = buildAstroAlertsIcsContent(
+      astroAlerts.allUpcoming,
+      profile.name.trim() || undefined
+    );
+    downloadIcsFile(ics, 'surya-panchang-gochar-dasha-transitions.ics');
+    setExportedAlertKey('all');
+    window.setTimeout(() => setExportedAlertKey(null), 2400);
+  };
+
+  const handleExportSingleAstroAlertIcs = (alert: AstroTransitionAlert) => {
+    const ics = buildAstroAlertsIcsContent(
+      [alert],
+      profile.name.trim() || undefined
+    );
+    const safeSlug = alert.id.replace(/[^a-zA-Z0-9-_]/g, '-').slice(0, 40);
+    downloadIcsFile(ics, `surya-panchang-${safeSlug}.ics`);
+    setExportedAlertKey(alert.id);
+    window.setTimeout(() => setExportedAlertKey(null), 2200);
+  };
 
   const permInfo = getPermissionLabelHi(permissionState);
   const previewPayload = buildMorningSummaryPayload(panchang, prefs);
@@ -885,13 +914,35 @@ export const NotificationSection: React.FC<NotificationSectionProps> = ({
 
             {/* Upcoming Birth-Chart Transitions Watchlist */}
             <div className="mt-6">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E4DDD1]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4DDD1]">
                 <p className="text-xs font-medium text-[#645B50]">
                   आगामी निर्धारित गोचर व दशा परिवर्तन
                 </p>
-                <span className="font-mono text-[11px] tabular-nums text-[#645B50]">
-                  पूर्व-सूचना: {prefs.astroLeadDays} दिन
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] tabular-nums text-[#645B50]">
+                    पूर्व-सूचना: {prefs.astroLeadDays} दिन
+                  </span>
+                  {astroAlerts.allUpcoming.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleExportAllAstroAlertsIcs}
+                      title="सभी आगामी गोचर व दशा परिवर्तन तिथियों को कैलेंडर (.ics) में सहेजें"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#1C1814] rounded transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {exportedAlertKey === 'all' ? (
+                        <>
+                          <Check className="w-3 h-3 text-[#1B6B46] shrink-0" aria-hidden="true" />
+                          <span className="text-[#1B6B46]">सहेजा</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="w-3 h-3 text-[#B83B1D] shrink-0" aria-hidden="true" />
+                          <span>सभी .ics</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
               </div>
 
               {upcomingWatchlist.length === 0 ? (
@@ -925,12 +976,12 @@ export const NotificationSection: React.FC<NotificationSectionProps> = ({
                           )}
                         </div>
 
-                        <div className="text-right shrink-0">
+                        <div className="text-right shrink-0 flex flex-col items-end gap-1">
                           <p className="font-mono text-xs font-semibold tabular-nums text-[#1C1814]">
                             {item.eventDateStrHi}
                           </p>
                           <p
-                            className={`mt-0.5 font-mono text-[11px] tabular-nums ${
+                            className={`font-mono text-[11px] tabular-nums ${
                               isImminent
                                 ? 'font-semibold text-[#B83B1D]'
                                 : 'text-[#645B50]'
@@ -938,6 +989,24 @@ export const NotificationSection: React.FC<NotificationSectionProps> = ({
                           >
                             {isImminent ? `अलर्ट अवधि · ${item.countdownHi}` : item.countdownHi}
                           </p>
+                          <button
+                            type="button"
+                            onClick={() => handleExportSingleAstroAlertIcs(item)}
+                            title={`${item.titleHi} को कैलेंडर (.ics) में जोड़ें`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#645B50] hover:text-[#1C1814] rounded transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {exportedAlertKey === item.id ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#1B6B46] shrink-0" aria-hidden="true" />
+                                <span className="text-[#1B6B46]">सहेजा</span>
+                              </>
+                            ) : (
+                              <>
+                                <CalendarPlus className="w-3 h-3 text-[#B83B1D] shrink-0" aria-hidden="true" />
+                                <span>.ics</span>
+                              </>
+                            )}
+                          </button>
                         </div>
                       </div>
                     );

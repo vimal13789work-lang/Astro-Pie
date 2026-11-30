@@ -10,14 +10,14 @@ export type KundaliExportFormat = 'pdf' | 'png';
 export type KundaliExportChartStyle = 'north' | 'south';
 
 // A4 Portrait at ~200 DPI for crisp print & screen viewing
-const PAGE_W = 1654;
-const PAGE_H = 2339;
-const MARGIN_X = 76;
-const CONTENT_W = PAGE_W - MARGIN_X * 2;
+export const PAGE_W = 1654;
+export const PAGE_H = 2339;
+export const MARGIN_X = 76;
+export const CONTENT_W = PAGE_W - MARGIN_X * 2;
 
-const FONT_DISPLAY = '"Tiro Devanagari Hindi", "Noto Sans Devanagari", serif';
-const FONT_SANS = '"Noto Sans Devanagari", sans-serif';
-const FONT_MONO = '"IBM Plex Mono", monospace';
+export const FONT_DISPLAY = '"Tiro Devanagari Hindi", "Noto Sans Devanagari", serif';
+export const FONT_SANS = '"Noto Sans Devanagari", sans-serif';
+export const FONT_MONO = '"IBM Plex Mono", monospace';
 
 // Authentic North Indian diamond geometry scaled to unit 0..400 box
 const NORTH_HOUSES: {
@@ -70,7 +70,7 @@ function splitTags(planets: KundaliPlanetPosition[], perRow = 2): string[] {
   return out;
 }
 
-function drawRoundedRect(
+export function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -91,7 +91,7 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawWrappedText(
+export function drawWrappedText(
   ctx: CanvasRenderingContext2D,
   text: string,
   x: number,
@@ -134,7 +134,7 @@ function drawWrappedText(
   return y + lines.length * lineHeight;
 }
 
-function drawNorthIndianChart(
+export function drawNorthIndianChart(
   ctx: CanvasRenderingContext2D,
   originX: number,
   originY: number,
@@ -205,7 +205,7 @@ function drawNorthIndianChart(
   ctx.restore();
 }
 
-function drawSouthIndianChart(
+export function drawSouthIndianChart(
   ctx: CanvasRenderingContext2D,
   originX: number,
   originY: number,
@@ -289,14 +289,14 @@ function drawSouthIndianChart(
   ctx.restore();
 }
 
-function getSeverityColorHex(severity: DoshSeverity): string {
+export function getSeverityColorHex(severity: DoshSeverity): string {
   if (severity === 'none') return '#1B6B46';
   if (severity === 'mild') return '#B57B1B';
   if (severity === 'moderate') return '#C96A22';
   return '#9F2B2B';
 }
 
-function getDignityColorHex(dignity: KundaliPlanetPosition['dignity']): string {
+export function getDignityColorHex(dignity: KundaliPlanetPosition['dignity']): string {
   if (dignity === 'exalted' || dignity === 'own') return '#1B6B46';
   if (dignity === 'debilitated' || dignity === 'enemy') return '#9F2B2B';
   return '#645B50';
@@ -744,11 +744,11 @@ async function renderKundaliReportCanvas(
 }
 
 // ============================================================================
-// PURE ISO 32000-1 SINGLE-PAGE A4 PDF ENCODER (EMBEDDED HIGH-DPI JPEG)
+// PURE ISO 32000-1 MULTI-PAGE A4 PDF ENCODER (EMBEDDED HIGH-DPI JPEG PAGES)
 // Preserves 100% crisp Devanagari shaping with zero external dependencies
 // ============================================================================
 
-function base64ToBytes(base64: string): Uint8Array {
+export function base64ToBytes(base64: string): Uint8Array {
   const binary = window.atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
@@ -757,7 +757,17 @@ function base64ToBytes(base64: string): Uint8Array {
   return bytes;
 }
 
-function buildSinglePageA4Pdf(jpegBytes: Uint8Array, imgWidth: number, imgHeight: number): Blob {
+export interface PdfJpegPageInput {
+  jpegBytes: Uint8Array;
+  width: number;
+  height: number;
+}
+
+export function buildMultiPageA4Pdf(pages: PdfJpegPageInput[]): Blob {
+  if (pages.length === 0) {
+    throw new Error('PDF निर्माण हेतु कम से कम एक पृष्ठ आवश्यक है।');
+  }
+
   const encoder = new TextEncoder();
   const chunks: BlobPart[] = [];
   let byteOffset = 0;
@@ -785,30 +795,39 @@ function buildSinglePageA4Pdf(jpegBytes: Uint8Array, imgWidth: number, imgHeight
   offsets.push(byteOffset);
   pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
 
-  // Obj 2: Pages
+  // Obj 2: Pages dictionary referencing every page object (3, 6, 9, ...)
+  const kidRefs = pages.map((_, idx) => `${3 + idx * 3} 0 R`).join(' ');
   offsets.push(byteOffset);
-  pushStr('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kidRefs}] /Count ${pages.length} >>\nendobj\n`);
 
-  // Obj 3: Page
-  offsets.push(byteOffset);
-  pushStr(
-    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>\nendobj\n`
-  );
+  // For each page: Page obj, Content Stream obj, Image XObject obj
+  pages.forEach((page, idx) => {
+    const pageObjId = 3 + idx * 3;
+    const contentObjId = 4 + idx * 3;
+    const imageObjId = 5 + idx * 3;
+    const imgName = `Im${idx}`;
 
-  // Obj 4: Content stream placing image across full A4 page
-  const contentStream = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/Im0 Do\nQ\n`;
-  offsets.push(byteOffset);
-  pushStr(
-    `4 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`
-  );
+    // Page object
+    offsets.push(byteOffset);
+    pushStr(
+      `${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /${imgName} ${imageObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`
+    );
 
-  // Obj 5: JPEG Image XObject
-  offsets.push(byteOffset);
-  pushStr(
-    `5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgWidth} /Height ${imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
-  );
-  pushBytes(jpegBytes);
-  pushStr('\nendstream\nendobj\n');
+    // Content stream placing full-bleed A4 image
+    const contentStream = `q\n${ptW} 0 0 ${ptH} 0 0 cm\n/${imgName} Do\nQ\n`;
+    offsets.push(byteOffset);
+    pushStr(
+      `${contentObjId} 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`
+    );
+
+    // Embedded JPEG Image XObject
+    offsets.push(byteOffset);
+    pushStr(
+      `${imageObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${page.width} /Height ${page.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${page.jpegBytes.length} >>\nstream\n`
+    );
+    pushBytes(page.jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+  });
 
   // Cross-reference table
   const xrefOffset = byteOffset;
@@ -823,7 +842,11 @@ function buildSinglePageA4Pdf(jpegBytes: Uint8Array, imgWidth: number, imgHeight
   return new Blob(chunks, { type: 'application/pdf' });
 }
 
-function triggerFileDownload(blob: Blob, filename: string) {
+function buildSinglePageA4Pdf(jpegBytes: Uint8Array, imgWidth: number, imgHeight: number): Blob {
+  return buildMultiPageA4Pdf([{ jpegBytes, width: imgWidth, height: imgHeight }]);
+}
+
+export function triggerFileDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

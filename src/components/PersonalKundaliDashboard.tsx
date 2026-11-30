@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Baby,
+  BookOpen,
   Calendar,
   CheckCircle2,
   Clock,
@@ -10,16 +12,27 @@ import {
   HeartHandshake,
   LayoutDashboard,
   MapPin,
+  MessageSquareText,
+  Milestone,
   Orbit,
+  Plus,
   RotateCcw,
+  Search,
   Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Sun,
+  Trash2,
   User,
+  Users,
+  X,
 } from 'lucide-react';
-import { INDIAN_CITIES } from '../data/indianCities';
-import { useUserProfile } from '../context/UserProfileContext';
+import { INDIAN_CITIES, matchesCityQuery } from '../data/indianCities';
+import {
+  FamilyRelationHi,
+  useUserProfile,
+} from '../context/UserProfileContext';
 import { PersonalAshtakavargaSummaryWidget } from './PersonalAshtakavargaSummaryWidget';
 import {
   DashaAlignmentTooltipButton,
@@ -36,15 +49,29 @@ import { AshtakavargaPerformanceAnalysis } from './AshtakavargaPerformanceAnalys
 import { AshtakavargaDetailedReport } from './AshtakavargaDetailedReport';
 import { LalKitabAndBirthChartSection } from './LalKitabAndBirthChartSection';
 import { VedicSectionDeepAnalysis } from './VedicSectionDeepAnalysis';
+import { JanamPatrikaExportModal } from './JanamPatrikaExportModal';
 
 export type KundaliSubViewId =
   | 'overview'
   | 'charts'
+  | 'varshaphal-prashna'
   | 'yogas-doshas'
   | 'gochar-dasha'
-  | 'compatibility';
+  | 'life-events'
+  | 'compatibility'
+  | 'baby-names'
+  | 'acharya-qa';
 
-export type ChartSubModeId = 'main' | 'south' | 'sky' | 'ashtakavarga';
+const FAMILY_RELATIONS: FamilyRelationHi[] = [
+  'स्वयं',
+  'जीवनसाथी',
+  'संतान',
+  'माता',
+  'पिता',
+  'परिवारजन',
+];
+
+export type ChartSubModeId = 'main' | 'varga-chalit' | 'south' | 'sky' | 'ashtakavarga';
 
 interface PersonalKundaliDashboardProps {
   activeSubView: KundaliSubViewId;
@@ -64,8 +91,13 @@ const SUB_NAV_ITEMS: {
   },
   {
     id: 'charts',
-    labelHi: 'चक्र, आकाश व अष्टकवर्ग',
+    labelHi: 'चक्र, वर्ग (D2–D10) व अष्टकवर्ग',
     icon: <Grid3X3 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+  },
+  {
+    id: 'varshaphal-prashna',
+    labelHi: 'वर्षफल व प्रश्न कुंडली',
+    icon: <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
   },
   {
     id: 'yogas-doshas',
@@ -78,9 +110,24 @@ const SUB_NAV_ITEMS: {
     icon: <Orbit className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
   },
   {
+    id: 'life-events',
+    labelHi: 'जीवन घटनाएँ व विवाह योग',
+    icon: <Milestone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+  },
+  {
     id: 'compatibility',
     labelHi: 'गुण मिलान व अनुकूलता',
     icon: <HeartHandshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+  },
+  {
+    id: 'baby-names',
+    labelHi: 'नामकरण संस्कार',
+    icon: <Baby className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
+  },
+  {
+    id: 'acharya-qa',
+    labelHi: 'आचार्य प्रश्नोत्तरी',
+    icon: <MessageSquareText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />,
   },
 ];
 
@@ -89,11 +136,17 @@ export const PersonalKundaliDashboard: React.FC<
 > = ({ activeSubView, onChangeSubView, onOpenAstrologySettings }) => {
   const {
     profile,
+    savedProfiles,
+    activeProfileId,
+    selectFamilyProfile,
+    addFamilyProfile,
+    deleteFamilyProfile,
     birthCity,
     kundali,
     doshReport,
     yogasReport,
     dasha,
+    ashtakavargaReport,
     isProfileEditorOpen,
     setIsProfileEditorOpen,
     updateProfile,
@@ -105,6 +158,47 @@ export const PersonalKundaliDashboard: React.FC<
   } = useUserProfile();
 
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [isPatrikaModalOpen, setIsPatrikaModalOpen] = useState(false);
+  const [editorCityQuery, setEditorCityQuery] = useState('');
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberRelation, setNewMemberRelation] = useState<FamilyRelationHi>('जीवनसाथी');
+  const [newMemberDate, setNewMemberDate] = useState('1994-05-15');
+  const [newMemberTime, setNewMemberTime] = useState('08:30');
+  const [newMemberCityId, setNewMemberCityId] = useState(birthCity.id);
+  const [newMemberCityQuery, setNewMemberCityQuery] = useState('');
+  const [newMemberGotra, setNewMemberGotra] = useState(profile.gotra || '');
+
+  const filteredEditorCities = useMemo(() => {
+    const matches = INDIAN_CITIES.filter((c) => matchesCityQuery(c, editorCityQuery));
+    if (matches.some((c) => c.id === profile.cityId)) return matches;
+    const current = INDIAN_CITIES.find((c) => c.id === profile.cityId);
+    return current ? [current, ...matches] : matches;
+  }, [editorCityQuery, profile.cityId]);
+
+  const filteredNewMemberCities = useMemo(() => {
+    const matches = INDIAN_CITIES.filter((c) => matchesCityQuery(c, newMemberCityQuery));
+    if (matches.some((c) => c.id === newMemberCityId)) return matches;
+    const current = INDIAN_CITIES.find((c) => c.id === newMemberCityId);
+    return current ? [current, ...matches] : matches;
+  }, [newMemberCityQuery, newMemberCityId]);
+
+  const handleAddFamilyMember = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanedName = newMemberName.trim();
+    if (!cleanedName) return;
+    addFamilyProfile({
+      name: cleanedName,
+      relationHi: newMemberRelation,
+      birthDateStr: newMemberDate,
+      birthTimeStr: newMemberTime,
+      cityId: newMemberCityId,
+      gotra: newMemberGotra.trim() || undefined,
+    });
+    setNewMemberName('');
+    setNewMemberCityQuery('');
+    setIsAddMemberOpen(false);
+  };
 
   const doshaClear = doshReport.presentCount === 0;
   const doshaStatusColor =
@@ -215,6 +309,15 @@ export const PersonalKundaliDashboard: React.FC<
 
             <button
               type="button"
+              onClick={() => setIsPatrikaModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap bg-[#FBF5F0] border-[#D9C5B2] hover:border-[#B83B1D] text-[#B83B1D]"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>जन्म पत्रिका (PDF)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => {
                 if (onOpenAstrologySettings) {
                   onOpenAstrologySettings();
@@ -250,6 +353,227 @@ export const PersonalKundaliDashboard: React.FC<
             </button>
           </div>
         </div>
+
+        {/* Multi-Profile Family Vault Switcher Strip */}
+        <div className="px-5 sm:px-7 py-3 bg-[#FAF8F4] border-t border-[#E4DDD1] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#645B50] mr-1 whitespace-nowrap">
+              <Users className="w-3.5 h-3.5 text-[#B83B1D] shrink-0" aria-hidden="true" />
+              <span>परिवार कुंडली:</span>
+            </span>
+
+            {savedProfiles.map((member) => {
+              const isSelected = member.id === activeProfileId;
+              return (
+                <div key={member.id} className="inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => selectFamilyProfile(member.id)}
+                    aria-pressed={isSelected}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[32px] text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
+                      savedProfiles.length > 1 ? 'rounded-l-md' : 'rounded-md'
+                    } ${
+                      isSelected
+                        ? 'bg-[#1C1814] border-[#1C1814] text-[#FAF8F4] dark:bg-[#F4EFE6] dark:border-[#F4EFE6] dark:text-[#14110E]'
+                        : 'bg-[#FFFFFF] border-[#E4DDD1] text-[#1C1814] hover:border-[#B83B1D]'
+                    }`}
+                  >
+                    <span className="max-w-[110px] truncate">{member.name}</span>
+                    <span
+                      className={`text-[11px] ${
+                        isSelected
+                          ? 'text-[#FAF8F4]/75 dark:text-[#14110E]/75'
+                          : 'text-[#645B50]'
+                      }`}
+                    >
+                      · {member.relationHi}
+                    </span>
+                  </button>
+                  {savedProfiles.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => deleteFamilyProfile(member.id)}
+                      title={`${member.name} को सूची से हटाएँ`}
+                      aria-label={`${member.name} को सूची से हटाएँ`}
+                      className="inline-flex items-center justify-center px-1.5 py-1.5 min-h-[32px] text-xs bg-[#FFFFFF] border border-l-0 border-[#E4DDD1] text-[#645B50] hover:text-[#9F2B2B] hover:border-[#9F2B2B] rounded-r-md transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !isAddMemberOpen;
+              setIsAddMemberOpen(next);
+              if (next) {
+                setIsProfileEditorOpen(false);
+                setIsSettingsOpen(false);
+              }
+            }}
+            aria-expanded={isAddMemberOpen}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[32px] text-xs font-medium bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#B83B1D] rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {isAddMemberOpen ? (
+              <>
+                <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>बंद करें</span>
+              </>
+            ) : (
+              <>
+                <Plus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>परिवार सदस्य जोड़ें</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Inline Add Family Member Form */}
+        {isAddMemberOpen && (
+          <form
+            onSubmit={handleAddFamilyMember}
+            className="px-5 sm:px-7 py-5 bg-[#F3EFE7] border-t border-[#E4DDD1] space-y-3.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold text-[#1C1814]">
+                नए परिवार सदस्य की कुंडली जोड़ें (१-टैप में राशिफल, दशा, गोचर व मिलान स्विच करें)
+              </p>
+              <span className="text-[11px] text-[#645B50]">
+                ब्राउज़र में सुरक्षित सहेजा जाएगा
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+              <div>
+                <label
+                  htmlFor="new-family-name"
+                  className="block text-xs font-medium text-[#645B50] mb-1"
+                >
+                  नाम *
+                </label>
+                <input
+                  id="new-family-name"
+                  type="text"
+                  required
+                  maxLength={50}
+                  value={newMemberName}
+                  onChange={(e) => setNewMemberName(e.target.value)}
+                  placeholder="जैसे: प्रिया शर्मा"
+                  className="w-full px-3 py-2 min-h-[38px] text-xs bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-family-relation"
+                  className="block text-xs font-medium text-[#645B50] mb-1"
+                >
+                  संबंध
+                </label>
+                <select
+                  id="new-family-relation"
+                  value={newMemberRelation}
+                  onChange={(e) =>
+                    setNewMemberRelation(e.target.value as FamilyRelationHi)
+                  }
+                  className="w-full px-2.5 py-2 min-h-[38px] text-xs bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none cursor-pointer"
+                >
+                  {FAMILY_RELATIONS.map((rel) => (
+                    <option key={rel} value={rel}>
+                      {rel}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-family-date"
+                  className="block text-xs font-medium text-[#645B50] mb-1"
+                >
+                  जन्म तिथि
+                </label>
+                <input
+                  id="new-family-date"
+                  type="date"
+                  min="1920-01-01"
+                  max="2035-12-31"
+                  required
+                  value={newMemberDate}
+                  onChange={(e) => setNewMemberDate(e.target.value)}
+                  className="w-full px-2.5 py-2 min-h-[38px] text-xs font-mono tabular-nums bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-family-time"
+                  className="block text-xs font-medium text-[#645B50] mb-1"
+                >
+                  जन्म समय
+                </label>
+                <input
+                  id="new-family-time"
+                  type="time"
+                  required
+                  value={newMemberTime}
+                  onChange={(e) => setNewMemberTime(e.target.value)}
+                  className="w-full px-2.5 py-2 min-h-[38px] text-xs font-mono tabular-nums bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-family-city"
+                  className="block text-xs font-medium text-[#645B50] mb-1"
+                >
+                  जन्म स्थान (भारत/विश्व)
+                </label>
+                <input
+                  type="text"
+                  value={newMemberCityQuery}
+                  onChange={(e) => setNewMemberCityQuery(e.target.value)}
+                  placeholder="शहर खोजें (Jaipur, London)..."
+                  className="w-full mb-1 px-2.5 py-1 text-[11px] bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded text-[#1C1814] outline-none"
+                />
+                <select
+                  id="new-family-city"
+                  value={newMemberCityId}
+                  onChange={(e) => setNewMemberCityId(e.target.value)}
+                  className="w-full px-2.5 py-1.5 min-h-[34px] text-xs bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none cursor-pointer"
+                >
+                  {filteredNewMemberCities.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nameHi} ({c.stateHi})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <input
+                  type="text"
+                  maxLength={30}
+                  value={newMemberGotra}
+                  onChange={(e) => setNewMemberGotra(e.target.value)}
+                  placeholder="गोत्र (वैकल्पिक)"
+                  aria-label="गोत्र (वैकल्पिक)"
+                  className="w-full px-2.5 py-1.5 text-[11px] bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded text-[#1C1814] outline-none"
+                />
+                <button
+                  type="submit"
+                  className="w-full px-3.5 py-2 min-h-[36px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  सदस्य सहेजें
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
 
         {/* Dashboard Widget Visibility Settings Panel */}
         {isSettingsOpen && (
@@ -334,15 +658,29 @@ export const PersonalKundaliDashboard: React.FC<
                   className="flex items-center gap-1.5 text-xs font-medium text-[#645B50] mb-1.5"
                 >
                   <MapPin className="w-3.5 h-3.5 text-[#B83B1D]" aria-hidden="true" />
-                  <span>जन्म स्थान</span>
+                  <span>जन्म स्थान ({INDIAN_CITIES.length} शहर)</span>
                 </label>
+                <div className="relative mb-1.5">
+                  <Search
+                    className="w-3 h-3 text-[#645B50] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={editorCityQuery}
+                    onChange={(e) => setEditorCityQuery(e.target.value)}
+                    placeholder="शहर फ़िल्टर करें (Surat, London)..."
+                    aria-label="जन्म स्थान खोजें"
+                    className="w-full pl-7 pr-2.5 py-1 text-xs bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded text-[#1C1814] outline-none"
+                  />
+                </div>
                 <select
                   id="central-profile-city"
                   value={profile.cityId}
                   onChange={(e) => updateProfile({ cityId: e.target.value })}
-                  className="w-full px-3 py-2 min-h-[40px] text-sm bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none cursor-pointer"
+                  className="w-full px-3 py-2 min-h-[38px] text-sm bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] outline-none cursor-pointer"
                 >
-                  {INDIAN_CITIES.map((c) => (
+                  {filteredEditorCities.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.nameHi} ({c.stateHi})
                     </option>
@@ -350,26 +688,37 @@ export const PersonalKundaliDashboard: React.FC<
                 </select>
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsProfileEditorOpen(false)}
-                  className="flex-1 px-3.5 py-2 min-h-[40px] text-xs font-medium bg-[#1C1814] hover:bg-[#332C25] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  सहेजें व बंद करें
-                </button>
-                <button
-                  type="button"
-                  onClick={resetProfile}
-                  title="डिफ़ॉल्ट जन्म विवरण पर वापस जाएँ"
-                  className="p-2 min-h-[40px] min-w-[40px] inline-flex items-center justify-center bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#645B50] hover:text-[#1C1814] rounded-md transition-colors cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                </button>
+              <div className="flex flex-col gap-1.5">
+                <input
+                  type="text"
+                  value={profile.gotra || ''}
+                  onChange={(e) => updateProfile({ gotra: e.target.value })}
+                  placeholder="गोत्र (संकल्प हेतु, वैकल्पिक)"
+                  maxLength={35}
+                  aria-label="गोत्र (वैकल्पिक)"
+                  className="w-full px-3 py-1.5 text-xs bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded text-[#1C1814] outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsProfileEditorOpen(false)}
+                    className="flex-1 px-3.5 py-2 min-h-[38px] text-xs font-medium bg-[#1C1814] hover:bg-[#332C25] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    सहेजें व बंद करें
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetProfile}
+                    title="डिफ़ॉल्ट जन्म विवरण पर वापस जाएँ"
+                    className="p-2 min-h-[38px] min-w-[38px] inline-flex items-center justify-center bg-[#FFFFFF] border border-[#E4DDD1] hover:border-[#B83B1D] text-[#645B50] hover:text-[#1C1814] rounded-md transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             </div>
             <p className="mt-2.5 text-[11px] text-[#645B50]">
-              यह जन्म विवरण स्वतः जन्म कुंडली, राशि चक्र, आकाश मानचित्र, अष्टकवर्ग, योग-दोष, उपाय, गोचर, विंशोत्तरी दशा, गुण मिलान तथा दैनिक राशिफल में लागू हो जाता है।
+              यह जन्म विवरण स्वतः जन्म कुंडली, राशि चक्र, आकाश मानचित्र, अष्टकवर्ग, योग-दोष, उपाय, गोचर, विंशोत्तरी दशा, गुण मिलान, पूजा संकल्प तथा दैनिक राशिफल में लागू हो जाता है।
             </p>
           </div>
         )}
@@ -723,6 +1072,17 @@ export const PersonalKundaliDashboard: React.FC<
           )}
         </div>
       )}
+
+      <JanamPatrikaExportModal
+        isOpen={isPatrikaModalOpen}
+        onClose={() => setIsPatrikaModalOpen(false)}
+        kundali={kundali}
+        gotra={profile.gotra}
+        doshReport={doshReport}
+        yogasReport={yogasReport}
+        dasha={dasha}
+        ashtakavarga={ashtakavargaReport}
+      />
     </div>
   );
 };

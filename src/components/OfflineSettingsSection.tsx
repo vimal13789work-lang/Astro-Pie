@@ -16,6 +16,7 @@ import {
   formatBytesHi,
 } from '../lib/offlineCache';
 import { UsageAnalyticsDashboard } from './UsageAnalyticsDashboard';
+import { PWAInstallButton } from './PWAInstallPrompt';
 
 export const OfflineSettingsSection: React.FC = () => {
   const {
@@ -67,16 +68,16 @@ export const OfflineSettingsSection: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[#E4DDD1]">
         <div>
           <p className="text-xs font-medium text-[#B83B1D]">
-            ऐप सेटिंग्स · स्थानीय भंडारण एवं टोकन बचत नियंत्रण
+            ऐप सेटिंग्स · इंस्टॉलेबल PWA, स्थानीय भंडारण एवं टोकन बचत नियंत्रण
           </p>
           <h2
             id="app-settings-heading"
             className="font-display text-2xl sm:text-3xl text-[#1C1814] mt-1"
           >
-            ऑफ़लाइन डेटा एवं ऑनलाइन सेवा सेटिंग्स
+            ऑफ़लाइन ऐप (PWA) एवं डेटा कैश सेटिंग्स
           </h2>
           <p className="mt-1.5 text-sm text-[#645B50] max-w-2xl leading-relaxed">
-            एक बार सहेजा गया डेटा आपकी इसी मशीन पर स्थायी रूप से सुरक्षित रहता है और दोबारा लोड नहीं किया जाता। आवश्यकता होने पर ही ऑनलाइन मोड चालू करें।
+            एक बार सहेजा गया डेटा और ऐप फ़ाइलें आपकी इसी मशीन पर Service Worker कैश में सुरक्षित रहती हैं — इसे होम-स्क्रीन ऐप की तरह इंस्टॉल करें।
           </p>
         </div>
 
@@ -92,6 +93,21 @@ export const OfflineSettingsSection: React.FC = () => {
               <span>वर्तमान स्थिति: ऑनलाइन मोड सक्रिय</span>
             </span>
           )}
+        </div>
+      </div>
+
+      {/* Installable PWA & Service Worker Status Strip */}
+      <div className="mt-5 p-4 sm:p-5 bg-[#FFFFFF] dark:bg-[#1D1814] border border-[#E4DDD1] dark:border-[#362E26] rounded-lg flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-[#1C1814] dark:text-[#F4EFE6]">
+            होम-स्क्रीन ऐप (Installable PWA) व Service Worker ऑफ़लाइन कैश
+          </p>
+          <p className="text-xs text-[#645B50] dark:text-[#B8ADA0] leading-relaxed max-w-2xl">
+            Manifest और Service Worker (`panchang-sw.js`) ऐप शेल, देवनागरी फ़ॉन्ट और मुख्य संसाधनों को स्थानीय कैश में सहेजते हैं ताकि बिना इंटरनेट के भी दैनिक पंचांग, कुंडली, दशा व आरती संग्रह तुरंत खुल सकें।
+          </p>
+        </div>
+        <div className="shrink-0">
+          <PWAInstallButton variant="panel" />
         </div>
       </div>
 

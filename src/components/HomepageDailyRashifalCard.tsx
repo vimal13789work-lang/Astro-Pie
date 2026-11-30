@@ -7,11 +7,13 @@ import {
   Heart,
   HeartPulse,
   Moon,
+  Share2,
   SlidersHorizontal,
 } from 'lucide-react';
 import { PanchangData, formatTimeShortHi } from '../lib/vedicPanchang';
 import { RASHI_NAMES_HI } from '../lib/vedicKundali';
 import { computeDailyRashifal } from '../lib/dailyRashifal';
+import { ShareCardMode } from '../lib/visualShareCard';
 import { useUserProfile } from '../context/UserProfileContext';
 import { WorkspaceTabId } from './VedicGlossaryModal';
 
@@ -19,14 +21,22 @@ interface HomepageDailyRashifalCardProps {
   panchang: PanchangData;
   onNavigate: (tab: WorkspaceTabId, sectionId?: string) => void;
   onOpenKundaliProfile: () => void;
+  onOpenShareCard?: (mode: ShareCardMode) => void;
 }
 
 export const HomepageDailyRashifalCard: React.FC<HomepageDailyRashifalCardProps> = ({
   panchang,
   onNavigate,
   onOpenKundaliProfile,
+  onOpenShareCard,
 }) => {
-  const { profile, kundali } = useUserProfile();
+  const {
+    profile,
+    kundali,
+    savedProfiles,
+    activeProfileId,
+    selectFamilyProfile,
+  } = useUserProfile();
   const userMoonPlanet = kundali.planets.find((p) => p.key === 'moon');
   const userRashiIdx = userMoonPlanet?.rashiIndex ?? 0;
   const userNakshatraIdx = userMoonPlanet?.nakshatraIndex ?? null;
@@ -106,6 +116,29 @@ export const HomepageDailyRashifalCard: React.FC<HomepageDailyRashifalCardProps>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {savedProfiles.length > 1 && (
+            <>
+              <label htmlFor="homepage-family-profile-select" className="sr-only">
+                परिवार सदस्य चुनें
+              </label>
+              <select
+                id="homepage-family-profile-select"
+                value={activeProfileId}
+                onChange={(e) => {
+                  selectFamilyProfile(e.target.value);
+                  setOverrideRashiIdx(null);
+                }}
+                className="min-h-[34px] px-2.5 py-1 text-xs font-medium bg-[#FFFFFF] border border-[#E4DDD1] focus:border-[#B83B1D] rounded-md text-[#1C1814] cursor-pointer outline-none"
+              >
+                {savedProfiles.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name} ({member.relationHi})
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+
           <label htmlFor="homepage-rashifal-rashi-select" className="sr-only">
             राशि चुनें
           </label>
@@ -267,6 +300,17 @@ export const HomepageDailyRashifalCard: React.FC<HomepageDailyRashifalCardProps>
             <span>विस्तृत राशिफल</span>
             <ArrowRight className="w-3.5 h-3.5 text-[#B83B1D]" aria-hidden="true" />
           </button>
+
+          {onOpenShareCard && (
+            <button
+              type="button"
+              onClick={() => onOpenShareCard('rashifal')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[34px] text-xs font-medium bg-[#B83B1D] hover:bg-[#932D15] text-[#FAF8F4] rounded-md transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>राशिफल कार्ड</span>
+            </button>
+          )}
         </div>
       </div>
     </section>
